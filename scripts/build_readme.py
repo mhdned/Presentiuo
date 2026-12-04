@@ -174,24 +174,25 @@ def check_table(table: str, lang: str) -> list[str]:
     return problems
 
 
-def update_readme(readme: Path, root: Path, topics: list[Path], pages_base: str | None) -> bool:
+def update_readme(readme: Path, root: Path, topics: list[Path], pages_base: str | None) -> str:
+    """Return "changed", "unchanged" or "error" (human-readable status)."""
     text = readme.read_text(encoding="utf-8")
     if START not in text or END not in text:
-        print(f"skip {readme.name}: missing {START} / {END} markers")
-        return False
+        print(f"skip {readme.name}: missing {START} / {END} markers", file=sys.stderr)
+        return "error"
     lang = lang_of(readme)
     table = table_for(root, topics, lang, pages_base)
     problems = check_table(table, lang)
     if problems:
         for problem in problems:
             print(f"{readme.name}: {problem}", file=sys.stderr)
-        return False
+        return "error"
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     updated = pattern.sub(f"{START}\n{table}\n{END}", text)
     if updated == text:
-        return False
+        return "unchanged"
     readme.write_text(updated, encoding="utf-8")
-    return True
+    return "changed"
 
 
 def ensure_topic_readme(topic: Path, root: Path) -> bool:
@@ -236,10 +237,9 @@ def main(argv: list[str] | None = None) -> int:
     for topic in topics:
         ensure_topic_readme(topic, root)
     for readme in readme_files(root):
-        if not update_readme(readme, root, topics, pages_base):
-            failed = True
-        else:
-            print(f"{readme.name}: updated or unchanged")
+        status = update_readme(readme, root, topics, pages_base)
+        print(f"{readme.name}: {status}")
+        failed = failed or status == "error"
 
     print(f"{len(topics)} topic(s): {', '.join(t.name for t in topics)}")
     return 1 if failed else 0
