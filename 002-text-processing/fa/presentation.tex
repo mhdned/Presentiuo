@@ -1,0 +1,255 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\usepackage{xepersian}
+% TeX Live 2023+ ships Vazirmatn. If you build locally without it, swap in
+% Noto Sans Arabic (install it, or download the font first, see the README).
+\settextfont{Vazirmatn}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{انواع پردازش متنی در ساختار مجموعه‌داده}
+\author{mhdned}
+\date{۲۰۲۶}
+
+\begin{document}
+\maketitle
+
+\section{مقدمه}
+
+یک ستون رشته در مجموعه‌داده هنوز «ویژگی» نیست. دو نظری که برای خواننده یکسان به نظر
+می‌رسند می‌توانند در یک بایت تفاوت داشته باشند: \lr{\texttt{\char"064A}} عربی
+به‌جای \lr{\texttt{\char"06CC}} فارسی، یک نیم‌فاصله‌ی پنهان در میانه‌ی کلمه، رقم فارسی در یک
+سطر و رقم لاتین در سطر بعد. مدل «همان نظر» را نمی‌بیند؛ دو دنباله‌ی توکن متفاوت می‌بیند.
+پردازش متن همان گامی است که تعیین می‌کند کدام تفاوت‌ها مهم‌اند و تفاوت‌های بی‌اهمیت را حذف
+می‌کند.
+
+این سند انواع پردازشی را که یک مجموعه‌داده‌ی متنی لازم دارد، به ترتیب اجرا توضیح می‌دهد و
+اثرشان را روی یک نمونه‌ی کوچک دوزبانه با اسکریپتی که فقط از کتابخانه‌ی استاندارد پایتون و
+pandas استفاده می‌کند اندازه‌گیری می‌کند.
+
+\section{انواع پردازش متن}
+
+پردازش متن در مجموعه‌داده معمولاً به‌عنوان یک گام توصیف می‌شود. در عمل چند گام با هدف‌های
+متفاوت است و بیشتر خطاها از یکی دانستن آن‌ها می‌آید.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+نوع & پرسشی که پاسخ می‌دهد & نمونه \\
+\hline
+نرمال‌سازی نویسه & آیا دو نویسه یک حرف‌اند؟ & \lr{\char"064A} $\to$ \lr{\char"06CC} \\
+نویسه‌های نامرئی & آیا نویسه‌ای بدون شکل وجود دارد؟ & اعراب، کشیده \\
+نرمال‌سازی عدد & آیا ۱۲ عدد دوازده است؟ & رقم فارسی $\to$ ASCII \\
+نرمال‌سازی نشانه‌گذاری & آیا ، همان , است؟ & ، $\to$ , \\
+نرمال‌سازی فاصله & آیا دو فاصله یک جداکننده است؟ & چند فاصله $\to$ یک \\
+کلید مقایسه & آیا این سطرها باید مقایسه شوند؟ & فقط توکن‌ها، بدون نشانه‌گذاری \\
+حذف تکرار & آیا دو سطر یک نمونه‌اند؟ & تکرار دقیق و نزدیک \\
+توکن‌سازی & واحد ورودی مدل چیست؟ & کلمه، نویسه، زیرواژه \\
+\hline
+\end{tabular}
+\end{center}
+
+پنج مورد اول \textbf{هم‌شکل‌سازی} است: متن معادل را یکسان می‌کند. دو مورد بعد
+\textbf{اندازه‌گیری} است: از شکل هم‌شکل استفاده می‌کند تا بشمارد مجموعه‌داده چقدر تکرار
+دارد. توکن‌سازی انتخابی جداگانه است که خودِ واژگان را تغییر می‌دهد.
+
+\section{نمونه چه کاری انجام می‌دهد}
+
+نمونه، \lr{\texttt{src/normalize.py}}، هجده نظر کوتاه فارسی و انگلیسی را پردازش می‌کند که
+دو جفت تکراری نزدیک و پنج سطری دارد که قاعده‌ای آن‌ها را تغییر می‌دهد. قواعد را به ترتیبی
+ثابت اعمال می‌کند و بعد گزارش می‌دهد چه چیزی تغییر کرد.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+گام & کد & اثر \\
+\hline
+شکل یونیکد & \lr{\texttt{unicodedata.normalize}} & ترکیب‌ها یک نقطه‌ی کد می‌شوند \\
+شکل حروف & \lr{\texttt{str.translate}} & \lr{\char"064A}$\to$\lr{\char"06CC}، \lr{\char"0643}$\to$\lr{\char"06A9} \\
+اعراب & \lr{\texttt{ARABIC\_DIACRITICS.sub}} & اعراب و کشیده حذف می‌شود \\
+ارقام & \lr{\texttt{str.maketrans}} & ۰–۹ $\to$ 0–9 \\
+نشانه‌گذاری & \lr{\texttt{PUNCTUATION\_MAP}} & ، ؛ ؟ ٪ $\to$ ASCII \\
+نیم‌فاصله و فاصله & دو فراخوانی \lr{\texttt{re.sub}} & تکرارها یکی می‌شوند \\
+توکن‌ها & \lr{\texttt{TOKEN\_RE}} & حروف و کلمات خط‌پیوندی، با حروف کوچک \\
+\hline
+\end{tabular}
+\end{center}
+
+ترتیب مهم است. ارقام پس از حذف اعراب تبدیل می‌شوند تا علامتی که به یک رقم چسبیده باقی
+نماند؛ نشانه‌گذاری پس از ارقام نگاشت می‌شود تا درصد یکدست بماند و به عدد بچسبد؛ فاصله‌ها
+آخر از همه جمع می‌شوند تا قاعده‌های قبلی لازم نباشد به آن‌ها فکر کنند.
+
+\section{مرور پیاده‌سازی}
+
+\subsection{جدول ترجمه، نه حلقه}
+
+\begin{latin}
+\begin{lstlisting}[language=Python]
+LETTER_TABLE = str.maketrans({"\u064a": "\u06cc", "\u0643": "\u06a9"})
+
+def normalise(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = text.translate(LETTER_TABLE)
+    text = ARABIC_DIACRITICS.sub("", text)
+    text = text.translate(str.maketrans(PERSIAN_DIGITS, ASCII_DIGITS))
+    text = "".join(PUNCTUATION_MAP.get(ch, ch) for ch in text)
+    text = re.sub(r"[\u200c]+", ZWNJ, text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+\end{lstlisting}
+\end{latin}
+
+نگاشت با \lr{\texttt{str.maketrans}} نوشته شده است که همان جدولی را می‌سازد که
+\lr{\texttt{str.translate}} انتظار دارد. هر قاعده یک تابع خالص از رشته است، پس هر کدام
+جداگانه قابل آزمون است؛ و همین کاری است که گزارش انجام می‌دهد.
+
+\subsection{توکن‌ساز که ترکیب‌های فارسی را نگه می‌دارد}
+
+\begin{latin}
+\begin{lstlisting}[language=Python]
+TOKEN_RE = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.UNICODE)
+
+def tokenize(text: str) -> list[str]:
+    return [m.group(0).lower() for m in TOKEN_RE.finditer(text)]
+\end{lstlisting}
+\end{latin}
+
+\lr{\texttt{\textbackslash W}} هر چیزی را که حرف یا رقم نیست می‌گیرد. در پایتون ۳ ماژول
+\lr{\texttt{re}} آگاه به یونیکد است، پس حروف فارسی حرف حساب می‌شوند و کلمه‌ای که با
+نیم‌فاصله نوشته شده یک توکن می‌ماند. گروه اختیاری کلمات خط‌پیوندی انگلیسی مثل
+\lr{\texttt{data-loading}} را یک‌پارچه نگه می‌دارد.
+
+\subsection{کلیدی جدا از متن نمایشی}
+
+\begin{latin}
+\begin{lstlisting}[language=Python]
+def fingerprint(text: str) -> str:
+    return " ".join(tokenize(text))
+\end{lstlisting}
+\end{latin}
+
+متن نرمال‌شده چیزی است که انسان می‌خواند. اثر انگشت چیزی است که تشخیص تکرار از آن استفاده
+می‌کند: نشانه‌گذاری و بزرگی و کوچکی حروف را حذف می‌کند، پس دو سطری که فقط در یک نقطه‌ی
+انتهایی تفاوت دارند یکی می‌شوند. نگه داشتن دو شکل ارزان است و جلوی اشتباه رایجِ بیش از حد
+نرمال‌سازی کردن متن نمایشی تا حد ناخوانا شدن را می‌گیرد.
+
+\section{نتایج}
+
+هر شش قاعده با خروجی مورد انتظار یکسان‌اند، از جمله شکل حروف عربی. گزارش تولیدشده:
+
+\begin{latin}
+\begin{lstlisting}[language=bash]
+Rows read               : 18
+Rows changed by a rule  : 5
+Distinct tokens         : 78 raw, 76 normalised
+Rows in duplicate pairs : 0 raw, 4 normalised
+\end{lstlisting}
+\end{latin}
+
+پنج سطر تغییر کرد: شناسه‌ی ۱ از شکل عربی \lr{\char"064A} و \lr{\char"0641} استفاده می‌کرد،
+شناسه‌ی ۹ اعراب داشت و شناسه‌های ۱۳ و ۱۸ همان عدد را با ارقام لاتین و فارسی نوشته بودند.
+
+عدد مفیدتر آخری است. پیش از هر پردازشی هیچ دو سطری نویسه‌به‌نویسه برابر نیست. با کلید
+مقایسه، دو جفت یکی می‌شوند: شناسه‌های ۲ و ۱۴، و ۱۰ و ۱۵. چهار سطر — یعنی ۲۲ درصد نمونه —
+توسط هر مدلی که روی آن آموزش ببیند دو بار شمرده می‌شوند. واژگان از ۷۸ به ۷۶ توکن متمایز
+کاهش یافت که جهت مورد انتظار است، چون هم‌شکل‌سازی املاها را یکی می‌کند.
+
+\section{بحث}
+
+\textbf{قاعده‌ها کجا باید باشند.} قاعده‌هایی که در کد نوشته می‌شوند با کد نسخه‌بندی
+می‌شوند و همیشه خروجی یکسان می‌دهند. قاعده‌هایی که با دست در صفحه‌گسترده اعمال می‌شوند قابل
+بازتولید و بازبینی نیستند. وقتی قاعده‌ای تغییر کند، گزارش تغییر می‌کند و diff دقیقاً نشان
+می‌دهد چه سطرهایی جابه‌جا شدند — به همین دلیل گزارش تولید می‌شود، نه نوشته.
+
+\textbf{نمونه چه کاری نمی‌کند.} ارقام عربی‌هندی (\lr{\char"0660\char"0661\char"0662}) را که
+در متن کپی‌شده از منابع عربی دیده می‌شوند پوشش نمی‌دهد؛ دو شکل \lr{\char"0647} در پایان
+کلمه را یکی نمی‌کند؛ و ریشه‌یابی یا لماتیزیشن ندارد، پس کلمات مرتبط توکن‌های جدا می‌مانند.
+هر کدام قاعده‌ای است که می‌توان به \lr{\texttt{normalise}} اضافه کرد و در گزارش دیده
+می‌شود.
+
+\textbf{ابزارهای بزرگ‌تر.} \lr{\texttt{hazm}} و \lr{\texttt{parsivar}} قاعده‌های فارسی را با
+فهرستی بسیار طولانی‌تر، از جمله وندها و لماتیزیشن، پیاده کرده‌اند. توکن‌سازهای Hugging Face
+تقسیم زیرواژه را انجام می‌دهند. هیچ‌کدام جای تصمیم‌های بالا را نمی‌گیرند: آن‌ها هم باید به
+ترتیبی ثابت اعمال شوند، نسخه‌بندی شوند و اندازه‌گیری شوند. ارزش نمونه‌ی کوچک این است که هر
+قاعده در یک صفحه دیده می‌شود.
+
+\textbf{توکن‌سازی یک انتخاب مدل‌سازی است.} توکن‌های کلمه‌ای واژگان را قابل‌فهم نگه می‌دارند
+ولی با تنوع املایی رشد می‌کنند؛ توکن‌های نویسه‌ای یا زیرواژه‌ای کلمات خارج از واژگان را حذف
+می‌کنند ولی پیوند مستقیم توکن و کلمه را از دست می‌دهند. این انتخاب باید کنار مجموعه‌داده
+ثبت شود، چون معنای «همان متن» را در مراحل بعد تغییر می‌دهد.
+
+\section{نتیجه‌گیری}
+
+پردازش متن در مجموعه‌داده هم‌شکل‌سازی به‌علاوه‌ی اندازه‌گیری است. هم‌شکل‌سازی متن معادل را
+با فهرستی کوتاه و مرتب از توابع رشته‌ای خالص یکسان می‌کند. اندازه‌گیری از شکل هم‌شکل برای
+پیدا کردن تکرارها و واژگان واقعی مجموعه‌داده استفاده می‌کند — در این نمونه، ۲۲ درصد
+سطرها. هر دو باید در کد، زیر نسخه‌بندی و با گزارشی باشند که در هر اجرا تولید می‌شود.
+
+\newpage
+\section*{منابع}
+\begin{latin}
+\renewcommand{\refname}{}
+\begin{thebibliography}{99}
+
+\bibitem{ucd15}
+Unicode Consortium. \emph{Unicode Standard Annex \#15: Unicode Normalization Forms}.
+\url{https://unicode.org/reports/tr15/}
+
+\bibitem{ucd31}
+Unicode Consortium. \emph{Unicode Standard Annex \#31: Unicode Identifiers and Syntax}.
+\url{https://unicode.org/reports/tr31/}
+
+\bibitem{ucd}
+The Unicode Consortium. \emph{The Unicode Character Database}.
+\url{https://www.unicode.org/ucd/}
+
+\bibitem{parsivar}
+Roshanzamir, M., et al. (2022). parsivar: A Language Processing Toolkit for Persian.
+\emph{Proceedings of the Thirteenth Language Resources and Evaluation Conference (LREC)}.
+
+\bibitem{hazm}
+\emph{hazm: Python library for Persian text processing}.
+\url{https://github.com/roshan-research/hazm}
+
+\bibitem{sentencepiece}
+Kudo, T., \& Richardson, J. (2018). SentencePiece: A simple and language independent
+subword tokenizer and detokenizer for Neural Text Processing. \emph{arXiv:1808.06226}.
+
+\bibitem{sennrich}
+Sennrich, R., Haddow, B., \& Birch, A. (2016). Neural Machine Translation of Rare Words
+with Subword Units. \emph{Proceedings of ACL 2016}.
+
+\bibitem{pythone}
+Python Software Foundation. \emph{re --- Regular expression operations}.
+\url{https://docs.python.org/3/library/re.html}
+
+\bibitem{pythonu}
+Python Software Foundation. \emph{Unicode and text}.
+\url{https://docs.python.org/3/howto/unicode.html}
+
+\bibitem{datasheets}
+Gebru, T., Morgenstern, J., Vecchione, B., et al. (2021). Datasheets for Datasets.
+\emph{Communications of the ACM}, 64(12), 86--92.
+
+\end{thebibliography}
+\end{latin}
+
+\end{document}

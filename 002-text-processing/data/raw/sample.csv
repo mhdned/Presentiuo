@@ -1,0 +1,19 @@
+id,text,label
+1,اين فيلم واقعا عالی بود، حتما دوباره می‌بینم,positive
+2,The delivery was fast and the quality is great,positive
+3,کیفیت خوبه ولی قیمت بالاست,mixed
+4,"Terrible support, nobody answered my emails",negative
+5,محصول مطابق توضیحات بود,positive
+6,"Works as expected, nothing special",mixed
+7,بسته‌بندی آسیب دیده بود,negative
+8,Great value for the price,positive
+9,سَرعت ارسال خوب بود,positive
+10,The manual is missing and the app crashes,negative
+11,روشن نمی‌شه و پشتیبانی جواب نمی‌ده,negative
+12,"It is fine, a bit expensive but 'fine'",mixed
+13,ارسال خیلی کند بود، 10 روز طول کشید,negative
+14,the delivery was fast and the quality is great.,positive
+15,The manual is missing and the app crashes!,negative
+16,Design is nice but the battery dies quickly,mixed
+17,قیمت مناسب، کیفیت متوسط,mixed
+18,ارسال خیلی کند بود، ۱۰ روز طول کشید,negative

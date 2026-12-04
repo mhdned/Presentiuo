@@ -1,0 +1,17 @@
+id,text,label
+1,"The app is great and it loads fast",positive
+2,"Worst purchase of the year, the screen cracked on day two",negative
+3,"Delivery was on time",positive
+4,"Support answered in five minutes and solved everything quickly",positive
+5,"Battery dies after two hours of light use, very disappointing",negative
+6,"Good value for the price, would buy again",positive
+7,"The manual is missing and the cable does not fit the port",negative
+8,"Works as expected",positive
+9,"It broke after one week and nobody wants to replace it",negative
+10,"Beautiful design and the material feels solid in the hand",positive
+11,"The package arrived with a dirty box and a torn manual",negative
+12,"Nothing special but nothing wrong either",positive
+13,"Fast delivery, good price, no complaints at all",positive
+14,"Customer service never answered my emails or my calls",negative
+15,"Exactly what I was looking for, works perfectly",positive
+16,"The screen is too dim and the sound is too quiet",negative

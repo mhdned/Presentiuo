@@ -1,34 +1,60 @@
 # 002 — Text processing
 
-Status: **planned.** The document and the example are not written yet.
+Normalise and tokenise Persian/English text in a dataset, then measure what the rules
+changed: distinct tokens and near-duplicates.
 
-## Scope
+| | |
+|---|---|
+| English document | [presentation.md](en/presentation.md) · [presentation.tex](en/presentation.tex) · [presentation.pdf](en/presentation.pdf) |
+| سند فارسی | [presentation.md](fa/presentation.md) · [presentation.tex](fa/presentation.tex) · [presentation.pdf](fa/presentation.pdf) |
+| Code | [`src/normalize.py`](src/normalize.py) |
+| Input | [`data/raw/sample.csv`](data/raw/sample.csv) |
 
-How raw text becomes usable fields in a dataset: normalisation, tokenisation, and the
-small decisions that change a model's input without anyone noticing.
-
-Planned outline:
-
-1. Why raw text is not a feature
-2. Normalisation — Unicode, Arabic vs. Persian letter forms (`ي` → `ی`, `ك` → `ک`),
-   ZWNJ (`نیم‌فاصله`), digits, diacritics
-3. Tokenisation — whitespace, punctuation, subwords; what each choice costs
-4. Cleaning as data, not as code — where rules live and how they are versioned
-5. Measuring the effect — vocabulary size, out-of-vocabulary rate, duplicate rate
-6. Conclusion
-
-## Planned layout
-
-Same shape as [001](../001-dataset-structure/):
+## Layout
 
 ```
 002-text-processing/
-├── README.md
-├── en/presentation.md, presentation.tex
-├── fa/presentation.md, presentation.tex
-├── src/normalize.py        normalisation + tokenisation, readable in one sitting
-└── data/raw/sample.csv     mixed Persian/English text
+├── en/                     English document (Markdown + LaTeX + PDF)
+├── fa/                     Persian document (Markdown + LaTeX + PDF)
+├── src/normalize.py        rules, tokeniser, comparison key, report
+├── data/raw/sample.csv     18 reviews with Arabic letter forms, diacritics, near-duplicates
+└── data/processed/         generated: normalized.csv + REPORT.md
 ```
 
-The example will use only `pandas` (no NLP framework), so the rules stay visible. A short
-section of the document will compare the result with `hazm` and Hugging Face tokenizers.
+## Run it
+
+```bash
+cd 002-text-processing
+
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+pip install -e . -i https://mirror-pypi.runflare.com/simple
+python src/normalize.py
+```
+
+Expected output (the rule table, then):
+
+```
+Rows read               : 18
+Rows changed by a rule  : 5
+Distinct tokens         : 78 raw, 76 normalised
+Rows in duplicate pairs : 0 raw, 4 normalised
+```
+
+`data/processed/REPORT.md` contains the same numbers with the duplicate ids listed. The
+rules are pure functions, so `normalise("اين")` gives `"این"` in a single line — try it in
+a REPL to see one rule at a time.
+
+## Build the document
+
+Both `.tex` files compile with XeLaTeX (Persian needs `xepersian` and Vazirmatn). The CI
+workflow builds them on every push; locally, from `en/` or `fa/`:
+
+```bash
+xelatex presentation.tex
+xelatex presentation.tex   # twice, for references
+```
+
+or, without a TeX install, `tectonic presentation.tex` (see the root README for the font
+step).
