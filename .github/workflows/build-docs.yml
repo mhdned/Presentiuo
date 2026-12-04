@@ -116,10 +116,11 @@ jobs:
           # latex-action does not read the % !TEX program line, so the engine is explicit:
           # Persian needs XeTeX (xepersian), the English documents use pdfLaTeX
           latexmk_use_xelatex: ${{ steps.entry.outputs.engine == 'xelatex' }}
-          # Vazirmatn for the Persian documents; the container's TeX Live does not ship it
+          # latex-action installs extra_fonts AFTER cd-ing into working_directory,
+          # so these paths must be relative to the document folder (../../ = repo root).
+          # Vazirmatn for the Persian documents; the container's TeX Live does not ship it.
           extra_fonts: |
-            ./assets/fonts/Vazirmatn-Regular.ttf
-            ./assets/fonts/Vazirmatn-Bold.ttf
+            ../../assets/fonts/*.ttf
 
       - name: Upload PDF
         uses: actions/upload-artifact@v4
