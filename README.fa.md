@@ -13,7 +13,7 @@
 <!-- topics:start -->
 | موضوع | en | fa | کد |
 |---|---|---|---|
-| 001 | dataset structure | [presentation.md](001-dataset-structure/en/presentation.md) · [presentation.tex](001-dataset-structure/en/presentation.tex) | [presentation.md](001-dataset-structure/fa/presentation.md) · [presentation.tex](001-dataset-structure/fa/presentation.tex) | [prepare.py](001-dataset-structure/src/prepare.py) |
+| 001 | dataset structure | [presentation.md](001-dataset-structure/en/presentation.md) · [presentation.tex](001-dataset-structure/en/presentation.tex) · [presentation.pdf](001-dataset-structure/en/presentation.pdf) | [presentation.md](001-dataset-structure/fa/presentation.md) · [presentation.tex](001-dataset-structure/fa/presentation.tex) · [presentation.pdf](001-dataset-structure/fa/presentation.pdf) | [prepare.py](001-dataset-structure/src/prepare.py) |
 | 002 | text processing | — | — | — |
 | 003 | data loading | — | — | — |
 <!-- topics:end -->
@@ -69,12 +69,27 @@ GitHub Pages منتشر می‌شود ([`.github/workflows/build-docs.yml`](.git
 
 ساخت دستی:
 
-- **Overleaf:** پوشه‌ی `fa/` یا `en/` را آپلود کنید، `presentation.tex` را باز کنید و از
-  *Menu → Compiler* گزینه‌ی XeLaTeX را انتخاب کنید.
-- **محلی:** `xelatex presentation.tex` را دو بار اجرا کنید (اجرای دوم ارجاع‌ها را
-  حل می‌کند).
-- سند فارسی از `xepersian` و قلم Vazirmatn استفاده می‌کند که هر دو در TeX Live 2023 و
-  بعد از آن موجودند.
+- **آسان‌ترین راه — Overleaf:** پوشه‌ی `fa/` یا `en/` را آپلود کنید، `presentation.tex`
+  را باز کنید، از *Menu → Compiler* گزینه‌ی XeLaTeX را انتخاب کنید و PDF را دانلود کنید.
+- **محلی:** داخل پوشه‌ی `en/` یا `fa/` دستور `xelatex presentation.tex` را دو بار اجرا
+  کنید (اجرای دوم ارجاع‌ها را حل می‌کند). به TeX Live با `xepersian` و قلم Vazirmatn
+  نیاز دارید (TeX Live 2023 یا بعد از آن).
+- **بدون نصب TeX — Tectonic:** یک دستور، بقیه را خودش دانلود می‌کند:
+
+  ```bash
+  cd 001-dataset-structure/en && tectonic presentation.tex
+  cd ../fa && tectonic presentation.tex
+  ```
+
+  اگر پیام `font "Vazirmatn" cannot be found` دیدید، قلم را یک‌بار دانلود کنید:
+  `curl -LO https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip`
+  را اجرا کنید، فایل را باز کنید و `Vazirmatn-Regular.ttf` و `Vazirmatn-Bold.ttf` را در
+  `~/.local/share/fonts/` بگذارید، سپس `fc-cache -f` را اجرا کنید. اگر متن PDF از کادر
+  بیرون زده، یکی از دانلودها ناقص مانده است: پوشه‌ی `~/.cache/Tectonic` را پاک کنید و
+  دوباره بسازید.
+
+سند انگلیسی عمداً `fontenc` و `lmodern` ندارد: مرحله‌ی ساخت PDF در Tectonic 0.15 فونت‌های
+Type 1 را که این بسته‌ها انتخاب می‌کنند، وقتی سند از یک صفحه بیشتر شود رد می‌کند.
 
 جدول‌های موضوع‌ها با [`scripts/build_readme.py`](scripts/build_readme.py) ساخته می‌شوند.
 وقتی پوشه‌ی جدید `NNN-topic/` push شود، workflow برایش یک سطر اضافه می‌کند و اگر

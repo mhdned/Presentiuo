@@ -21,6 +21,7 @@ notes/
 *.fls
 *.fdb_latexmk
 *.xdv
+_latex_temp/
 
 # Editors and OS
 .DS_Store
