@@ -89,8 +89,10 @@ jobs:
       - name: Compile with XeLaTeX
         uses: xu-cheng/latex-action@v3
         with:
+          # matrix.file is the .tex path; work in its folder and compile the file name
           root_file: presentation.tex
           working_directory: ${{ github.workspace }}/${{ matrix.file }}
+          work_in_root_file_dir: false
 
       - name: Upload PDF
         uses: actions/upload-artifact@v4
