@@ -69,31 +69,49 @@ jobs:
       - name: Find every en/ and fa/ folder that has presentation.tex
         id: find
         run: |
+          # one entry per document: "<folder>|<engine>" (fa -> xelatex, en -> pdflatex)
           files=$(find . -type f \( -path '*/en/presentation.tex' -o -path '*/fa/presentation.tex' \) \
-            | sed -e 's|^\./||' -e 's|/presentation\.tex$||' | sort)
+            | sed -e 's|^\./||' | sort | while read -r f; do
+                case "$f" in
+                  */fa/presentation.tex) echo "${f%/presentation.tex}|xelatex" ;;
+                  *) echo "${f%/presentation.tex}|pdflatex" ;;
+                esac
+              done)
           if [ -z "$files" ]; then echo "no LaTeX sources found"; exit 1; fi
           printf '%s\n' "$files"
           printf '%s\n' "$files" | jq -R -s -c 'split("\n")[:-1]' | sed 's/^/files=/' >> "$GITHUB_OUTPUT"
 
   pdf:
-    name: PDF ${{ matrix.dir }}
+    name: PDF ${{ matrix.entry }}
     needs: discover
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         # one folder per entry, e.g. 001-dataset-structure/en
-        dir: ${{ fromJSON(needs.discover.outputs.files) }}
+        entry: ${{ fromJSON(needs.discover.outputs.files) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Compile with XeLaTeX
+      - name: Read matrix entry
+        id: entry
+        run: |
+          echo "dir=${NAME%%|*}" >> "$GITHUB_OUTPUT"
+          echo "engine=${NAME##*|}" >> "$GITHUB_OUTPUT"
+          echo "dir=${NAME%%|*} engine=${NAME##*|}"
+        env:
+          NAME: ${{ matrix.entry }}
+
+      - name: Compile
         uses: xu-cheng/latex-action@v3
         with:
           # matrix.dir is the folder that holds presentation.tex
           root_file: presentation.tex
-          working_directory: ${{ github.workspace }}/${{ matrix.dir }}
+          working_directory: ${{ github.workspace }}/${{ steps.entry.outputs.dir }}
+          # latex-action does not read the % !TEX program line, so the engine is explicit:
+          # Persian needs XeTeX (xepersian), the English documents use pdfLaTeX
+          latexmk_use_xelatex: ${{ steps.entry.outputs.engine == 'xelatex' }}
 
       - name: Upload PDF
         uses: actions/upload-artifact@v4
