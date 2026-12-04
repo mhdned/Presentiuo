@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Generated data, rebuilt from data/raw/ by src/prepare.py
+**/data/processed/
+
+# Private notes, not published
+notes/
+
+# LaTeX build output
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.xdv
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,21 @@
+id,text,label,source
+1,"این فیلم واقعا عالی بود، حتما دوباره می‌بینم ",positive,web
+2,"بدترین تجربه خریدی که تا حالا داشتم",negative,web
+3,"The delivery was fast and the quality is great",positive,email
+4,"  ",positive,web
+5,"کیفیت خوبه ولی قیمت بالاست",positive,web
+6,"Terrible support, nobody answered my emails",negative,email
+7,"محصول مطابق توضیحات بود",positive,web
+8,"این فیلم واقعا عالی بود، حتما دوباره می‌بینم",positive,web
+9,"بعد از دو هفته خراب شد",negative,web
+10,"Works as expected, nothing special",positive,email
+11,"اصلا ارزش پول رو نداره",negative,web
+12,"Beautiful design and sturdy material",positive,email
+13,"بسته‌بندی آسیب دیده بود",negative,web
+14,"Great value for the price",positive,email
+15,"هرگز از این فروشگاه خرید نمی‌کنم",negative,web
+16,"عالی بود، به دوستانم پیشنهاد دادم",positive,web
+17,"The manual is missing and the app crashes",negative,email
+18,"سرعت ارسال خوب بود",positive,web
+19,"روشن نمی‌شه و پشتیبانی جواب نمی‌ده",negative,web
+20,"Exactly what I was looking for",positive,email

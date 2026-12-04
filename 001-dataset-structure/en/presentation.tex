@@ -1,0 +1,285 @@
+% !TEX program = pdflatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{A Standard Dataset Structure for Python Programmers}
+\author{mhdned}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+Most data projects begin with a file called \texttt{data.csv} in a folder. The file is
+edited by hand, filtered inside notebooks, split once, and then reused for every
+experiment that follows. Three months later nobody can say which rows were removed, which
+model saw which rows, or why two runs of the same notebook disagree.
+
+The problem is not the CSV format. The problem is that the dataset is treated as an
+informal by-product of analysis instead of as a software artifact with a defined
+interface. This document describes a small, explicit structure for datasets written in
+Python, and walks through a working example that produces a dataset from a raw file with
+five guarantees: a single schema, untouched raw input, validated types, deterministic
+splits, and self-documentation.
+
+\section{The reference structure}
+
+The structure is deliberately small. It consists of four decisions.
+
+\textbf{Raw and processed data are separate.} Files under \texttt{data/raw/} are read-only
+inputs. Nothing in the pipeline writes to them. Every correction happens in code and is
+applied again on each run, so the history of the data is the history of the script.
+
+\textbf{One explicit schema.} The processed files have a declared set of columns and
+physical types, written down in one place in the code. Readers do not have to guess
+whether \texttt{id} is an integer or a string, and a change to the schema is a visible
+diff.
+
+\textbf{Splits are fixed.} The train, validation and test partitions are derived with a
+fixed random seed and a documented fraction. The same input file and the same seed always
+produce the same partitions.
+
+\textbf{The dataset documents itself.} A short generated card records the source file, its
+hash, the seed, the row counts per split, and the schema. It is written by the same script
+that writes the data, so it cannot drift out of date.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Path & Role & Written by \\
+\hline
+\texttt{data/raw/sample.csv} & Input, never modified & a human \\
+\texttt{data/processed/train.parquet} & Training split & \texttt{src/prepare.py} \\
+\texttt{data/processed/val.parquet} & Validation split & \texttt{src/prepare.py} \\
+\texttt{data/processed/test.parquet} & Test split & \texttt{src/prepare.py} \\
+\texttt{data/processed/DATASET\_CARD.md} & Generated metadata & \texttt{src/prepare.py} \\
+\hline
+\end{tabular}
+\end{center}
+
+The example uses Parquet rather than CSV for the processed files. Parquet stores the
+schema in the file itself and preserves the distinction between strings and categories,
+which CSV does not. The cost is a dependency on \texttt{pyarrow}, which the project
+declares.
+
+\section{What the example does}
+
+The example is a single script, \texttt{src/prepare.py}, with one function per rule.
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Step & Function & Guarantee \\
+\hline
+Read & \texttt{pd.read\_csv} & raw file is opened read-only \\
+Clean & \texttt{clean} & whitespace trimmed, empty rows and duplicates dropped \\
+Validate & \texttt{validate} & unknown labels rejected, table built against schema \\
+Split & \texttt{split} & stratified 70/15/15 split with a fixed seed \\
+Document & \texttt{write\_card} & card regenerated from the actual output \\
+\hline
+\end{tabular}
+\end{center}
+
+Each function has one responsibility and no hidden state. The script ends by writing the
+three Parquet files and the card into \texttt{data/processed/}.
+
+\section{Implementation walkthrough}
+
+\subsection{One schema}
+
+\begin{lstlisting}[language=Python]
+SCHEMA = pa.schema([
+    ("id", pa.int32()),
+    ("text", pa.string()),
+    ("label", pa.dictionary(pa.int8(), pa.string())),
+    ("source", pa.string()),
+])
+\end{lstlisting}
+
+The schema is a value, not a convention. \texttt{label} is stored as a
+dictionary-encoded string: the file keeps one copy of each distinct label and small
+integer codes per row, which keeps repeated categories cheap without changing how the
+column is read.
+
+\subsection{Cleaning without editing the raw file}
+
+\begin{lstlisting}[language=Python]
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df["text"] = df["text"].str.strip()
+    df = df[df["text"] != ""]
+    df = df.drop_duplicates(subset=["text"])
+    return df.reset_index(drop=True)
+\end{lstlisting}
+
+Trimming is part of cleaning because whitespace differences hide duplicates: two rows
+that differ only by a trailing space are the same review. Dropping exact duplicates on
+\texttt{text} removes the second copy. Nothing is written back to \texttt{data/raw/}.
+
+\subsection{Validation that fails loudly}
+
+\begin{lstlisting}[language=Python]
+def validate(df: pd.DataFrame) -> pa.Table:
+    bad_labels = sorted(set(df["label"]) - set(LABELS))
+    if bad_labels:
+        raise ValueError(f"unknown labels: {bad_labels}")
+    table = pa.Table.from_pandas(df[SCHEMA.names], schema=SCHEMA, preserve_index=False)
+    assert table.schema.equals(SCHEMA)
+    return table
+\end{lstlisting}
+
+Two checks run before any file is written. The first rejects labels outside the declared
+set and prints the offending values in sorted order, so the error is stable and
+searchable. The second converts the frame to an Arrow table against the schema, which
+either succeeds with exactly the declared types or raises.
+
+\subsection{A stratified, seeded split}
+
+\begin{lstlisting}[language=Python]
+def split(table: pa.Table) -> dict[str, pa.Table]:
+    labels = table.column("label").to_pylist()
+    rng = np.random.default_rng(SEED)
+    parts = {name: [] for name in SPLIT_FRACTIONS}
+    for label in LABELS:
+        rows = rng.permutation([i for i, y in enumerate(labels) if y == label])
+        n = len(rows)
+        n_train = round(n * SPLIT_FRACTIONS["train"])
+        n_val = round(n * SPLIT_FRACTIONS["val"])
+        parts["train"] += list(rows[:n_train])
+        parts["val"] += list(rows[n_train:n_train + n_val])
+        parts["test"] += list(rows[n_train + n_val:])
+    return {name: table.take(sorted(idx)) for name, idx in parts.items()}
+\end{lstlisting}
+
+The loop runs once per label, so every split keeps the label ratio of the full dataset.
+Within a label the indices are permuted by a generator seeded with \texttt{SEED = 42};
+the seed is what makes the result reproducible. \texttt{table.take} then materialises
+each partition, and \texttt{sorted} restores the original row order inside each split.
+
+\subsection{A card written from the output}
+
+\texttt{write\_card} does not describe what the script intended to do; it reads the
+produced tables and counts rows and labels. The card therefore cannot contradict the data
+it describes. It also records the first sixteen hex characters of the SHA-256 hash of the
+raw file, which identifies the exact input used.
+
+\section{Generated output}
+
+The bundled sample contains twenty short product reviews in Persian and English,
+labelled \texttt{positive} or \texttt{negative}. Running the script produces:
+
+\begin{lstlisting}[language=bash]
+raw rows:   20
+clean rows: 18
+train rows: 13
+val   rows: 3
+test  rows: 2
+\end{lstlisting}
+
+One row is removed because its text is only whitespace, and one because it duplicates
+another review apart from trailing whitespace. The remaining eighteen rows split into
+thirteen training, three validation and two test rows, with both labels present in every
+split. The schema recorded in the card matches the declared schema exactly.
+
+The output is small on purpose. The point of the example is the shape of the pipeline,
+not the size of the data; the same script runs unchanged on a file with a million rows.
+
+\section{Discussion}
+
+The manual approach is appropriate when the dataset is small, the schema is stable, and
+the pipeline must be readable in one sitting. It stops being appropriate when any of those
+assumptions fails, and the following tools address the failure modes.
+
+Hugging Face \texttt{datasets} provides memory-mapped Arrow tables, streaming, and a
+standard \texttt{Dataset} interface; it is the natural next step when the data no longer
+fits comfortably in memory or must be shared with others. Croissant is a metadata format
+for describing datasets so that they can be discovered and loaded by tools; it generalises
+the idea of the generated card. DVC versions data files and pipeline stages so that a
+commit identifies the exact data behind a model. Great Expectations and similar libraries
+express validation as declarative, testable rules instead of inline checks.
+
+None of these tools removes the need for the four decisions in Section~2. They change who
+enforces them, not what must be enforced.
+
+\section{Conclusion}
+
+A dataset is a program's input contract. Writing the contract down --- a read-only raw
+layer, one schema, seeded splits, and a card generated from the output --- costs about
+eighty lines of Python and removes the most common source of unreproducible results. The
+example in \texttt{src/prepare.py} is intended to be small enough to read completely and
+to be copied as a starting point, not to be a framework.
+
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{gebru2021}
+Gebru, T., Morgenstern, J., Vecchione, B., et al. (2021).
+Datasheets for Datasets. \emph{Communications of the ACM}, 64(12), 86--92.
+
+\bibitem{sculley2015}
+Sculley, D., Holt, G., Golovin, D., et al. (2015).
+Hidden Technical Debt in Machine Learning Systems.
+\emph{Advances in Neural Information Processing Systems 28}.
+
+\bibitem{pineau2021}
+Pineau, J., Vincent-Lamarre, P., Sinha, K., et al. (2021).
+Improving Reproducibility in Machine Learning Research.
+\emph{Journal of Machine Learning Research}, 22(164), 1--20.
+
+\bibitem{pandas}
+pandas development team. \emph{pandas: IO tools (text, CSV, HDF5, Parquet)}.
+\url{https://pandas.pydata.org/docs/user_guide/io.html}
+
+\bibitem{parquet}
+Apache Software Foundation. \emph{Apache Parquet Documentation}.
+\url{https://parquet.apache.org/docs/}
+
+\bibitem{pyarrow}
+Apache Arrow Developers. \emph{PyArrow Documentation}.
+\url{https://arrow.apache.org/docs/python/}
+
+\bibitem{hfdatasets}
+Hugging Face. \emph{Datasets: a library for efficient data loading}.
+\url{https://huggingface.co/docs/datasets/}
+
+\bibitem{croissant}
+Akhtar, M., Benjelloun, O., Conforti, C., et al. (2024).
+Croissant: A Metadata Format for Datasets. \emph{arXiv:2403.19546}.
+
+\bibitem{dvc}
+Iterative. \emph{DVC Documentation: Data Version Control}.
+\url{https://dvc.org/doc}
+
+\bibitem{ge}
+Great Expectations. \emph{Great Expectations Documentation}.
+\url{https://docs.greatexpectations.io/}
+
+\bibitem{frictionless}
+Frictionless Data. \emph{Data Package Specifications}.
+\url{https://specs.frictionlessdata.io/}
+
+\end{thebibliography}
+
+\end{document}
