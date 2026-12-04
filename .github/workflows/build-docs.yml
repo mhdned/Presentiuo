@@ -7,11 +7,14 @@ name: Build documents
 #   4. commit READMEs and PDFs back to main,
 #   5. publish the PDFs to GitHub Pages.
 #
-# Requires a repository secret named GH_TOKEN (a personal token with the "repo"
-# scope). The workflow's own GITHUB_TOKEN cannot be used for the push, because a
-# commit pushed with it does not trigger the Pages deployment.
+# Why the checkout does not pass secrets.GH_TOKEN to actions/checkout:
+# an unresolved `secrets.*` inside a step's `with:` is a YAML error that breaks the
+# whole workflow ("Unrecognized named-value: 'secrets'"). Here the token is read inside
+# a shell step, so a missing secret becomes a clear, actionable message instead.
 #
-# One-time setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+# Requires repository secret GH_TOKEN (repository scope, not environment scope):
+#   gh secret set GH_TOKEN --body "$(gh auth token)"
+# One-time setup: Settings -> Pages -> Source: GitHub Actions (repository must be public).
 
 on:
   push:
@@ -24,31 +27,52 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write   # commit PDFs and READMEs back with the token
   pages: write
   id-token: write
 
+env:
+  TOKEN_KEY: GH_TOKEN
+
 jobs:
+  check:
+    name: Check GH_TOKEN secret
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - name: Look for the secret
+        id: check
+        env:
+          TOKEN_VALUE: ${{ secrets.GH_TOKEN }}
+        run: |
+          if [ -z "${TOKEN_VALUE:-}" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GH_TOKEN is not set as a repository secret. Add it in"
+            echo "::warning::Settings -> Secrets and variables -> Actions -> Repository secrets,"
+            echo "::warning::or run: gh secret set GH_TOKEN -R ${{ github.repository }}"
+            echo "PDFs will still be built; they will not be committed or published."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
   discover:
     name: Find LaTeX sources
+    needs: check
     runs-on: ubuntu-latest
     outputs:
       files: ${{ steps.find.outputs.files }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GH_TOKEN }}
-          persist-credentials: using-token
 
       - name: Find presentation.tex under every en/ and fa/
         id: find
         run: |
-          files=$(find . -type f -path '*/en/presentation.tex' -o -type f -path '*/fa/presentation.tex')
+          files=$(find . -type f \( -path '*/en/presentation.tex' -o -path '*/fa/presentation.tex' \) | sed 's|^\./||' | sort)
           if [ -z "$files" ]; then echo "no LaTeX sources found"; exit 1; fi
-          printf '%s\n' "$files" | sed 's|^\./||' > sources.txt
-          cat sources.txt
-          jq -R -s -c 'split("\n")[:-1]' < sources.txt | sed 's/^/files=/' >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$files"
+          printf '%s\n' "$files" | jq -R -s -c 'split("\n")[:-1]' | sed 's/^/files=/' >> "$GITHUB_OUTPUT"
 
   pdf:
     name: PDF ${{ matrix.file }}
@@ -61,9 +85,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GH_TOKEN }}
-          persist-credentials: using-token
 
       - name: Compile with XeLaTeX
         uses: xu-cheng/latex-action@v3
@@ -79,16 +100,16 @@ jobs:
           retention-days: 1
 
   publish:
-    name: Publish PDFs and deploy Pages
-    needs: pdf
+    name: Commit PDFs and deploy Pages
+    needs: [check, pdf]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
-          token: ${{ secrets.GH_TOKEN }}
-          persist-credentials: using-token
+          # the token is configured on the push step below instead
+          persist-credentials: false
 
       - name: Download PDFs
         uses: actions/download-artifact@v4
@@ -117,22 +138,38 @@ jobs:
           PAGES_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: python scripts/build_readme.py --pages-base "${PAGES_BASE// /%20}"
 
-      - name: Commit READMEs and PDFs
+      - name: Commit and push PDFs and READMEs
+        if: needs.check.outputs.ok == 'true'
+        env:
+          GH_TOKEN_VALUE: ${{ secrets.GH_TOKEN }}
         run: |
           git config user.name "${{ github.repository_owner }}"
-          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          git config user.email "${{ github.event.repository.owner.id }}+${{ github.repository_owner }}@users.noreply.github.com"
           git add README.md README.fa.md '*/*/presentation.pdf' '*/*/README.md'
-          git diff --cached --quiet || git commit -m "docs: build PDFs via GitHub Actions"
-          git push origin main || echo "nothing to push"
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "docs: build PDFs via GitHub Actions"
+            git push "https://x-access-token:${GH_TOKEN_VALUE}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          fi
+
+      - name: Skip publish without a token
+        if: needs.check.outputs.ok != 'true'
+        run: |
+          echo "::notice::No GH_TOKEN secret: PDFs were built but not committed or published."
+          echo "::notice::Add the secret (see the workflow header) and re-run this workflow."
 
       - name: Deploy to GitHub Pages
+        if: needs.check.outputs.ok == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload site
+        if: needs.check.outputs.ok == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
       - name: Deploy
         id: deployment
+        if: needs.check.outputs.ok == 'true'
         uses: actions/deploy-pages@v4
