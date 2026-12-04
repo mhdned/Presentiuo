@@ -11,8 +11,8 @@ sitting and are meant to be copied as starting points.
 ## Topics
 
 <!-- topics:start -->
-| Topic | en | fa | Code |
-|---|---|---|---|
+| Topic | Title | English (en) | فارسی (fa) | Code |
+|---|---|---|---|---|
 | 001 | dataset structure | [presentation.md](001-dataset-structure/en/presentation.md) · [presentation.tex](001-dataset-structure/en/presentation.tex) · [presentation.pdf](001-dataset-structure/en/presentation.pdf) | [presentation.md](001-dataset-structure/fa/presentation.md) · [presentation.tex](001-dataset-structure/fa/presentation.tex) · [presentation.pdf](001-dataset-structure/fa/presentation.pdf) | [prepare.py](001-dataset-structure/src/prepare.py) |
 | 002 | text processing | [presentation.md](002-text-processing/en/presentation.md) · [presentation.tex](002-text-processing/en/presentation.tex) · [presentation.pdf](002-text-processing/en/presentation.pdf) | [presentation.md](002-text-processing/fa/presentation.md) · [presentation.tex](002-text-processing/fa/presentation.tex) · [presentation.pdf](002-text-processing/fa/presentation.pdf) | [normalize.py](002-text-processing/src/normalize.py) |
 | 003 | data loading | [presentation.md](003-data-loading/en/presentation.md) · [presentation.tex](003-data-loading/en/presentation.tex) · [presentation.pdf](003-data-loading/en/presentation.pdf) | [presentation.md](003-data-loading/fa/presentation.md) · [presentation.tex](003-data-loading/fa/presentation.tex) · [presentation.pdf](003-data-loading/fa/presentation.pdf) | [loader.py](003-data-loading/src/loader.py) |

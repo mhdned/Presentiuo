@@ -28,11 +28,14 @@ TARGETS = ("README.md", "README.fa.md")
 LABELS = {
     "en": {
         "topic": "Topic",
-        "docs": "Document",
+        "title": "Title",
+        "docs": "English document",
         "docs_alt": "Document ({lang})",
         "pdf": "PDF",
         "code": "Code",
         "none": "—",
+        "missing": "— no {lang} document yet —",
+        "no_code": "— no code yet —",
         "readme_title": "Topic {num} — {title}",
         "readme_body": (
             "Status: **planned.** The document and the example are not written yet.\n\n"
@@ -44,11 +47,14 @@ LABELS = {
     },
     "fa": {
         "topic": "موضوع",
-        "docs": "سند",
+        "title": "عنوان",
+        "docs": "سند فارسی",
         "docs_alt": "سند ({lang})",
         "pdf": "PDF",
         "code": "کد",
         "none": "—",
+        "missing": "— سند {lang} هنوز آماده نیست —",
+        "no_code": "— هنوز کدی نیست —",
         "readme_title": "موضوع {num} — {title}",
         "readme_body": (
             "وضعیت: **برنامه‌ریزی‌شده.** سند و نمونه هنوز نوشته نشده‌اند.\n\n"
@@ -110,13 +116,17 @@ def row_for(topic: Path, root: Path, lang: str, pages_base: str | None) -> str:
             file = base / name
             if file.exists():
                 parts.append(link(file, root))
-        cells.append(" · ".join(parts) if parts else strings["none"])
+        # an empty-looking cell can be mistaken for the next column, so say which side it is
+        if not parts:
+            parts.append(strings["missing"].format(lang=doc_lang))
+        cells.append(" · ".join(parts))
 
     source = topic / "src"
     code = " · ".join(
         link(f, root) for f in sorted(source.glob("*.py")) if f.is_file()
     ) if source.is_dir() else ""
-    cells.append(code or strings["none"])
+    # always an explicit label: a blank Code cell shifts the row when rendered
+    cells.append(code or strings["no_code"])
 
     if pages_base:
         links = []
@@ -131,12 +141,37 @@ def row_for(topic: Path, root: Path, lang: str, pages_base: str | None) -> str:
 
 def table_for(root: Path, topics: list[Path], lang: str, pages_base: str | None) -> str:
     strings = LABELS[lang]
-    header = [strings["topic"], "en", "fa", strings["code"]]
+    # full names in the header: "en"/"fa" reads like a format, not a column
+    header = [strings["topic"], strings["title"], "English (en)", "فارسی (fa)", strings["code"]]
     if pages_base:
         header.append(strings["pdf"])
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     lines += [row_for(topic, root, lang, pages_base) for topic in topics]
     return "\n".join(lines)
+
+
+def check_table(table: str, lang: str) -> list[str]:
+    """Verify column count and that each language column links only to its own folder."""
+    strings = LABELS[lang]
+    lines = table.splitlines()
+    header = [c.strip() for c in lines[0].strip("|").split("|")]
+    problems: list[str] = []
+    en_col = header.index("English (en)")
+    fa_col = header.index("فارسی (fa)")
+    for line in lines[2:]:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != len(header):
+            problems.append(f"{cells[0]}: {len(cells)} cells, expected {len(header)}")
+            continue
+        for col, folder, label in ((en_col, "/en/", "English"), (fa_col, "/fa/", "فارسی")):
+            cell = cells[col]
+            if strings["none"] in cell:
+                continue
+            links = re.findall(r"\]\(([^)]+)\)", cell)
+            wrong = [link for link in links if folder not in link]
+            if wrong:
+                problems.append(f"{cells[0]}: {label} column links outside {folder}: {wrong[0]}")
+    return problems
 
 
 def update_readme(readme: Path, root: Path, topics: list[Path], pages_base: str | None) -> bool:
@@ -146,6 +181,11 @@ def update_readme(readme: Path, root: Path, topics: list[Path], pages_base: str 
         return False
     lang = lang_of(readme)
     table = table_for(root, topics, lang, pages_base)
+    problems = check_table(table, lang)
+    if problems:
+        for problem in problems:
+            print(f"{readme.name}: {problem}", file=sys.stderr)
+        return False
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     updated = pattern.sub(f"{START}\n{table}\n{END}", text)
     if updated == text:
@@ -192,14 +232,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     pages_base = (args.pages_base or None) if args.with_pdf else None
+    failed = False
     for topic in topics:
         ensure_topic_readme(topic, root)
     for readme in readme_files(root):
-        changed = update_readme(readme, root, topics, pages_base)
-        print(f"{readme.name}: {'updated' if changed else 'unchanged'}")
+        if not update_readme(readme, root, topics, pages_base):
+            failed = True
+        else:
+            print(f"{readme.name}: updated or unchanged")
 
     print(f"{len(topics)} topic(s): {', '.join(t.name for t in topics)}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
