@@ -66,22 +66,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find presentation.tex under every en/ and fa/
+      - name: Find every en/ and fa/ folder that has presentation.tex
         id: find
         run: |
-          files=$(find . -type f \( -path '*/en/presentation.tex' -o -path '*/fa/presentation.tex' \) | sed 's|^\./||' | sort)
+          files=$(find . -type f \( -path '*/en/presentation.tex' -o -path '*/fa/presentation.tex' \) \
+            | sed -e 's|^\./||' -e 's|/presentation\.tex$||' | sort)
           if [ -z "$files" ]; then echo "no LaTeX sources found"; exit 1; fi
           printf '%s\n' "$files"
           printf '%s\n' "$files" | jq -R -s -c 'split("\n")[:-1]' | sed 's/^/files=/' >> "$GITHUB_OUTPUT"
 
   pdf:
-    name: PDF ${{ matrix.file }}
+    name: PDF ${{ matrix.dir }}
     needs: discover
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        file: ${{ fromJSON(needs.discover.outputs.files) }}
+        # one folder per entry, e.g. 001-dataset-structure/en
+        dir: ${{ fromJSON(needs.discover.outputs.files) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,15 +91,15 @@ jobs:
       - name: Compile with XeLaTeX
         uses: xu-cheng/latex-action@v3
         with:
-          # matrix.file is the .tex path; work in its folder and compile the file name
+          # matrix.dir is the folder that holds presentation.tex
           root_file: presentation.tex
-          working_directory: ${{ github.workspace }}/${{ matrix.file }}
-          work_in_root_file_dir: false
+          working_directory: ${{ github.workspace }}/${{ matrix.dir }}
 
       - name: Upload PDF
         uses: actions/upload-artifact@v4
         with:
-          name: pdf
+          # every folder gets its own artifact, so one failing compile cannot hide another
+          name: pdf-${{ strategy.job-index }}
           path: '*-*/[ef][na]/presentation.pdf'
           retention-days: 1
 
@@ -113,22 +115,30 @@ jobs:
           # the token is configured on the push step below instead
           persist-credentials: false
 
-      - name: Download PDFs
-        uses: actions/download-artifact@v4
-        with:
-          name: pdf
-          path: pdfs
-
-      - name: Copy PDFs next to their .tex and into the site
+      - name: Collect PDFs from artifacts
+        env:
+          GH_TOKEN_VALUE: ${{ secrets.GH_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           rm -rf _site && mkdir -p _site
+          if [ -z "${GH_TOKEN_VALUE:-}" ]; then
+            echo "::warning::No GH_TOKEN secret: PDFs stay in the run artifacts."
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name | startswith("pdf")) | .id' | while read -r id; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > /tmp/pdf.zip || exit 1
+            mkdir -p /tmp/pdfout
+            unzip -oq /tmp/pdf.zip -d /tmp/pdfout
+          done
           while IFS= read -r pdf; do
-            rel=${pdf#pdfs/}
+            rel=${pdf#/tmp/pdfout/}
             dest=${rel%/presentation.pdf}
             mkdir -p "$dest" "_site/$dest"
             cp "$pdf" "$dest/presentation.pdf"
             cp "$pdf" "_site/$dest/presentation.pdf"
-          done < <(find pdfs -name 'presentation.pdf')
+            echo "collected $dest/presentation.pdf"
+          done < <(find /tmp/pdfout -name 'presentation.pdf' | sort)
 
       - name: Set up Python
         uses: actions/setup-python@v5
