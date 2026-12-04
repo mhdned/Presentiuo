@@ -69,13 +69,17 @@ jobs:
       - name: Find every en/ and fa/ folder that has presentation.tex
         id: find
         run: |
-          # one entry per document: "<folder>|<engine>" (fa -> xelatex, en -> pdflatex)
+          # one entry per document: "<folder>|<engine>". XeLaTeX is needed for any
+          # document that contains Persian/Arabic text; 002/en includes Persian snippets.
           files=$(find . -type f \( -path '*/en/presentation.tex' -o -path '*/fa/presentation.tex' \) \
             | sed -e 's|^\./||' | sort | while read -r f; do
-                case "$f" in
-                  */fa/presentation.tex) echo "${f%/presentation.tex}|xelatex" ;;
-                  *) echo "${f%/presentation.tex}|pdflatex" ;;
+                folder=${f%/presentation.tex}
+                # every engine prints on stdout, so only the final echo is captured
+                case "$folder" in
+                  */fa) engine=xelatex ;;
+                  *) if LC_ALL=C grep -qP '[\x{0600}-\x{06FF}]' "$f" >/dev/null; then engine=xelatex; else engine=pdflatex; fi ;;
                 esac
+                echo "$folder|$engine"
               done)
           if [ -z "$files" ]; then echo "no LaTeX sources found"; exit 1; fi
           printf '%s\n' "$files"
@@ -112,6 +116,10 @@ jobs:
           # latex-action does not read the % !TEX program line, so the engine is explicit:
           # Persian needs XeTeX (xepersian), the English documents use pdfLaTeX
           latexmk_use_xelatex: ${{ steps.entry.outputs.engine == 'xelatex' }}
+          # Vazirmatn for the Persian documents; the container's TeX Live does not ship it
+          extra_fonts: |
+            ./assets/fonts/Vazirmatn-Regular.ttf
+            ./assets/fonts/Vazirmatn-Bold.ttf
 
       - name: Upload PDF
         uses: actions/upload-artifact@v4

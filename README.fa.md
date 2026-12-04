@@ -67,6 +67,14 @@ PDFها خودکار ساخته می‌شوند: با هر push به `main`، ه
 GitHub Pages منتشر می‌شود ([`.github/workflows/build-docs.yml`](.github/workflows/build-docs.yml)).
 پیوندهای PDF در جدول موضوع‌ها را همین workflow اضافه می‌کند.
 
+سندهای فارسی از قلم Vazirmatn استفاده می‌کنند که بخشی از TeX Live نیست. دو فایل
+[`assets/fonts/`](assets/fonts/) در CI خودکار به latex-action داده می‌شوند
+(`extra_fonts`). برای ساخت محلی یک بار نصب کنید:
+
+```bash
+mkdir -p ~/.local/share/fonts && cp assets/fonts/*.ttf ~/.local/share/fonts/ && fc-cache -f
+```
+
 ساخت دستی:
 
 - **آسان‌ترین راه — Overleaf:** پوشه‌ی `fa/` یا `en/` را آپلود کنید، `presentation.tex`

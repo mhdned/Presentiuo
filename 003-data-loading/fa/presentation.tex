@@ -8,8 +8,9 @@
 \hypersetup{hidelinks}
 
 \usepackage{xepersian}
-% TeX Live 2023+ ships Vazirmatn. If you build locally without it, swap in
-% Noto Sans Arabic (install it, or download the font first, see the README).
+% Font: installed as a system font, never shipped with TeX Live.
+% CI passes assets/fonts/Vazirmatn-*.ttf via extra_fonts; locally install the
+% same two files in your user font folder (see the root README).
 \settextfont{Vazirmatn}
 
 \lstset{

@@ -66,6 +66,14 @@ with XeLaTeX, commits `presentation.pdf` next to it, and publishes a browser-vie
 copy to GitHub Pages ([`.github/workflows/build-docs.yml`](.github/workflows/build-docs.yml)).
 The PDF links in the topic table above are added by the same workflow.
 
+The Persian documents use the Vazirmatn font, which is not part of TeX Live. The two
+files in [`assets/fonts/`](assets/fonts/) are passed to CI automatically
+(`extra_fonts`). For a local build, install them once:
+
+```bash
+mkdir -p ~/.local/share/fonts && cp assets/fonts/*.ttf ~/.local/share/fonts/ && fc-cache -f
+```
+
 To build by hand:
 
 - **Easiest — Overleaf:** upload the `fa/` or `en/` folder, open `presentation.tex`, set
