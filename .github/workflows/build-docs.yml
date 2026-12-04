@@ -1,0 +1,138 @@
+name: Build documents
+
+# On every push to main:
+#   1. compile every topic's en/ and fa/ presentation.tex to PDF (XeLaTeX),
+#   2. put each PDF next to its .tex,
+#   3. regenerate the topic tables in README.md / README.fa.md (with PDF links),
+#   4. commit READMEs and PDFs back to main,
+#   5. publish the PDFs to GitHub Pages.
+#
+# Requires a repository secret named GH_TOKEN (a personal token with the "repo"
+# scope). The workflow's own GITHUB_TOKEN cannot be used for the push, because a
+# commit pushed with it does not trigger the Pages deployment.
+#
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: build-documents
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  discover:
+    name: Find LaTeX sources
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.find.outputs.files }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: using-token
+
+      - name: Find presentation.tex under every en/ and fa/
+        id: find
+        run: |
+          files=$(find . -type f -path '*/en/presentation.tex' -o -type f -path '*/fa/presentation.tex')
+          if [ -z "$files" ]; then echo "no LaTeX sources found"; exit 1; fi
+          printf '%s\n' "$files" | sed 's|^\./||' > sources.txt
+          cat sources.txt
+          jq -R -s -c 'split("\n")[:-1]' < sources.txt | sed 's/^/files=/' >> "$GITHUB_OUTPUT"
+
+  pdf:
+    name: PDF ${{ matrix.file }}
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.discover.outputs.files) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: using-token
+
+      - name: Compile with XeLaTeX
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: presentation.tex
+          working_directory: ${{ github.workspace }}/${{ matrix.file }}
+
+      - name: Upload PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf
+          path: '*-*/[ef][na]/presentation.pdf'
+          retention-days: 1
+
+  publish:
+    name: Publish PDFs and deploy Pages
+    needs: pdf
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GH_TOKEN }}
+          persist-credentials: using-token
+
+      - name: Download PDFs
+        uses: actions/download-artifact@v4
+        with:
+          name: pdf
+          path: pdfs
+
+      - name: Copy PDFs next to their .tex and into the site
+        run: |
+          rm -rf _site && mkdir -p _site
+          while IFS= read -r pdf; do
+            rel=${pdf#pdfs/}
+            dest=${rel%/presentation.pdf}
+            mkdir -p "$dest" "_site/$dest"
+            cp "$pdf" "$dest/presentation.pdf"
+            cp "$pdf" "_site/$dest/presentation.pdf"
+          done < <(find pdfs -name 'presentation.pdf')
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Regenerate README tables
+        env:
+          PAGES_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: python scripts/build_readme.py --pages-base "${PAGES_BASE// /%20}"
+
+      - name: Commit READMEs and PDFs
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          git add README.md README.fa.md '*/*/presentation.pdf' '*/*/README.md'
+          git diff --cached --quiet || git commit -m "docs: build PDFs via GitHub Actions"
+          git push origin main || echo "nothing to push"
+
+      - name: Deploy to GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

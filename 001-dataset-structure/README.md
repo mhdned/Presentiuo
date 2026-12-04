@@ -10,6 +10,10 @@ types, seeded stratified splits, and a generated dataset card.
 | Code | [`src/prepare.py`](src/prepare.py) |
 | Input | [`data/raw/sample.csv`](data/raw/sample.csv) |
 
+The PDF is built by CI on every push: `<lang>/presentation.pdf` is committed next to its
+`.tex`, and the root README links a Pages copy. Locally you can compile it yourself, see
+*Build the document* below.
+
 ## Layout
 
 ```
@@ -53,12 +57,14 @@ deterministic: the same input and `SEED = 42` always give the same three files.
 
 ## Build the document
 
-LaTeX sources are compiled with XeLaTeX (Persian needs `xepersian`). On Overleaf, upload
-the `fa/` or `en/` folder and set **Menu → Compiler → XeLaTeX**. Locally:
+LaTeX sources are compiled with XeLaTeX (Persian needs `xepersian`). CI runs this with
+`xu-cheng/latex-action`; to do it yourself, from the `en/` or `fa/` folder:
 
 ```bash
 xelatex presentation.tex
 xelatex presentation.tex   # twice, for references
 ```
+
+In Overleaf, upload the folder and set *Menu → Compiler → XeLaTeX*.
 
 `notes/` is private and ignored by Git.

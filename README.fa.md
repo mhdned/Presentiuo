@@ -10,14 +10,17 @@
 
 ## موضوع‌ها
 
-| # | موضوع | English | فارسی | کد |
-|---|---|---|---|---|
-| ۰۰۱ | ساختار مجموعه‌داده | [md](001-dataset-structure/en/presentation.md) · [tex](001-dataset-structure/en/presentation.tex) | [md](001-dataset-structure/fa/presentation.md) · [tex](001-dataset-structure/fa/presentation.tex) | [src](001-dataset-structure/src/prepare.py) |
-| ۰۰۲ | پردازش متن | — | — | — |
-| ۰۰۳ | بارگذاری داده | — | — | — |
+<!-- topics:start -->
+| موضوع | en | fa | کد |
+|---|---|---|---|
+| 001 | dataset structure | [presentation.md](001-dataset-structure/en/presentation.md) · [presentation.tex](001-dataset-structure/en/presentation.tex) | [presentation.md](001-dataset-structure/fa/presentation.md) · [presentation.tex](001-dataset-structure/fa/presentation.tex) | [prepare.py](001-dataset-structure/src/prepare.py) |
+| 002 | text processing | — | — | — |
+| 003 | data loading | — | — | — |
+<!-- topics:end -->
 
 وضعیت: موضوع ۰۰۱ کامل است؛ ۰۰۲ و ۰۰۳ برنامه‌ریزی شده‌اند (به `README.md` هر پوشه
-نگاه کنید).
+نگاه کنید). این جدول با `scripts/build_readme.py` و در CI با هر push دوباره ساخته
+می‌شود.
 
 ## ساختار مخزن
 
@@ -59,12 +62,31 @@ python src/prepare.py
 
 نسخه‌ی Markdown مستقیم روی GitHub خوانده می‌شود و نسخه‌ی LaTeX فرم چاپی است.
 
+PDFها خودکار ساخته می‌شوند: با هر push به `main`، هر `presentation.tex` با XeLaTeX
+کامپایل می‌شود، `presentation.pdf` کنارش commit می‌شود و نسخه‌ای برای دیدن در مرورگر روی
+GitHub Pages منتشر می‌شود ([`.github/workflows/build-docs.yml`](.github/workflows/build-docs.yml)).
+پیوندهای PDF در جدول موضوع‌ها را همین workflow اضافه می‌کند.
+
+ساخت دستی:
+
 - **Overleaf:** پوشه‌ی `fa/` یا `en/` را آپلود کنید، `presentation.tex` را باز کنید و از
   *Menu → Compiler* گزینه‌ی XeLaTeX را انتخاب کنید.
 - **محلی:** `xelatex presentation.tex` را دو بار اجرا کنید (اجرای دوم ارجاع‌ها را
   حل می‌کند).
 - سند فارسی از `xepersian` و قلم Vazirmatn استفاده می‌کند که هر دو در TeX Live 2023 و
   بعد از آن موجودند.
+
+جدول‌های موضوع‌ها با [`scripts/build_readme.py`](scripts/build_readme.py) ساخته می‌شوند.
+وقتی پوشه‌ی جدید `NNN-topic/` push شود، workflow برایش یک سطر اضافه می‌کند و اگر
+`README.md` نداشته باشد یک نسخه‌ی شروع می‌سازد. اسکریپت هرگز متنی بیرون از نشانه‌های
+`topics:start` و `topics:end` را تغییر نمی‌دهد.
+
+## تنظیم یک‌باره‌ی workflow
+
+1. یک secret به نام `GH_TOKEN` بسازید: یک personal access token با scope‌ی `repo`.
+   workflow با آن commitهای خودش را push می‌کند؛ commitی که با توکن پیش‌فرض
+   `GITHUB_TOKEN` push شود باعث اجرای deployment Pages نمی‌شود.
+2. به *Settings → Pages* بروید و *Source* را روی **GitHub Actions** بگذارید.
 
 ## مجوز
 
