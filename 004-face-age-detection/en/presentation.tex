@@ -1,0 +1,156 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{Face Detection and Age-Range Estimation in a Local Web App}
+\author{mhdned}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+Given an uploaded photo, a program should find every person and show an age range for
+each face. This practice builds that program as a small Flask web application that runs
+on a local machine, accepts one or more images in the browser, and annotates each photo
+with a box around every face and the predicted age bucket and confidence.
+
+Everything is processed locally. After a one-time download of four model files, the app
+needs no internet connection and no external server. The interface is Persian and
+right-to-left, and all feedback (missing models, unsupported format, empty file, no
+face found) is shown in the page instead of failing silently.
+
+\section{Pipeline}
+
+The application chains two Caffe models through OpenCV's DNN module, with a thin Flask
+layer for upload and rendering.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.17\textwidth}p{0.21\textwidth}p{0.48\textwidth}@{}}
+\hline
+Stage & Tool & Detail \\
+\hline
+Upload & Flask route \texttt{/} & multiple files, 20 MB per request \\
+Decode & \texttt{cv2.imdecode} & jpg, jpeg, png, bmp, webp \\
+Face detection & ResNet-10 SSD & 300$\times$300 input, confidence $\geq$ 0.5 \\
+Face crop & numpy slicing & 15\% margin on each side \\
+Age prediction & 8-class CNN & 227$\times$227 input, mean-subtracted \\
+Output & \texttt{cv2.rectangle} & box, age range, confidence \\
+Page & Jinja2 + CSS & Persian RTL review of all results \\
+\hline
+\end{tabular}
+\end{center}
+
+The face detector (\texttt{res10\_300x300\_ssd\_iter\_140000}) is a single-shot detector
+that outputs boxes and confidences in one pass. Each surviving box is expanded by 15\%
+so the age network sees the whole face. The age network returns eight probabilities over
+fixed ranges:
+\texttt{(0-2)}, \texttt{(4-6)}, \texttt{(8-12)}, \texttt{(15-20)}, \texttt{(25-32)},
+\texttt{(38-43)}, \texttt{(48-53)}, \texttt{(60-100)}.
+The predicted range is the argmax class, not a continuous age: the result is a bucket,
+and the confidence belongs to that bucket.
+
+\section{Implementation notes}
+
+\subsection{Two Caffe models, one module}
+
+All inference lives in \texttt{src/face\_age.py}. Models are loaded once and cached:
+
+\begin{lstlisting}[language=Python]
+@lru_cache(maxsize=1)
+def _load_nets():
+    face_net = cv2.dnn.readNetFromCaffe(str(FACE_PROTOTXT), str(FACE_MODEL))
+    age_net = cv2.dnn.readNetFromCaffe(str(AGE_PROTOTXT), str(AGE_MODEL))
+    return face_net, age_net
+\end{lstlisting}
+
+\texttt{analyze\_image} builds a 300$\times$300 blob for the detector, keeps boxes above
+the threshold, and forwards each cropped face through the age network after subtracting
+the mean values the age model expects. Results are sorted left to right so the numbered
+list matches the photo. \texttt{annotate\_image} returns a copy with boxes and labels;
+the original decoded image is never modified.
+
+\subsection{Models are downloaded, not committed}
+
+The four model files total about 55 MB, too large for a source repository. A script
+(\texttt{scripts/download\_models.py}) downloads them into \texttt{models/}, verifies a
+minimum file size, retries alternative URLs, and prints manual instructions if all fail.
+The topic keeps only \texttt{models/.gitkeep} in Git.
+
+\subsection{Web layer and offline constraint}
+
+\texttt{src/app.py} validates extensions, rejects empty or unreadable files, and stores
+each annotated output in \texttt{static/results/}. Flask is configured with explicit
+template and static folders at the topic root, so the Python code can live under
+\texttt{src/} like the other topics. The only runtime requirements are \texttt{flask},
+\texttt{numpy}, and \texttt{opencv-python>=4.10,<5}; the upper bound matters because
+OpenCV 5 removed the Caffe model readers that both networks use.
+
+\section{Verification}
+
+The app was started on \texttt{http://127.0.0.1:5000} and checked through the browser
+flow. A sample single-face photo returned age range \texttt{(25-32)} at 70\% confidence;
+boxes, labels and the per-face list rendered correctly in RTL. A two-face photo produced
+two boxes and two list entries. Empty files, wrong extensions, corrupt images and photos
+with no face produced clear Persian messages instead of a server error. With the models
+downloaded, the request path has no network dependency.
+
+\section{Limitations and responsible use}
+
+Age estimation here is an approximation. Accuracy drops with poor lighting, head
+rotation, small faces, glasses or masks, and on children. The public datasets behind the
+models can introduce systematic errors across demographic groups. The output should be
+shown as an estimated range and should not be used for identity checks, surveillance, or
+any decision about a person. This is a course exercise built to illustrate an offline
+inference pipeline, not a production or sensitive-use system.
+
+\section{Conclusion}
+
+The project keeps the pipeline readable in two Python modules: download and pin the
+models once, detect faces with a small SSD network, crop each face with a margin,
+classify it into one of eight age buckets, and render the annotated image in a local
+Flask page. The important engineering choices are visible in the code: fixed model
+configuration, explicit file validation, local-only serving, and an OpenCV version pin
+that protects the model readers.
+
+\begin{thebibliography}{9}
+
+\bibitem{opencvdnn}
+OpenCV. \emph{Deep Neural Networks (DNN) module documentation}.
+\url{https://docs.opencv.org/4.x/d6/d0f/group__dnn.html}
+
+\bibitem{ssd}
+Liu, W., Anguelov, D., Erhan, D., et al. (2016). SSD: Single Shot MultiBox Detector.
+\emph{European Conference on Computer Vision (ECCV)}.
+
+\bibitem{levi}
+Levi, G., Hassner, T. (2015). Age and Gender Classification Using Convolutional Neural
+Networks. \emph{CVPR Workshops}.
+
+\bibitem{agerepo}
+Sample age model files.
+\url{https://github.com/smahesh29/Gender-and-Age-Detection}
+
+\end{thebibliography}
+
+\end{document}

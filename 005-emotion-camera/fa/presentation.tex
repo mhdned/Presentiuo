@@ -1,0 +1,189 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\usepackage{xepersian}
+% Font: installed as a system font, never shipped with TeX Live.
+% CI passes assets/fonts/Vazirmatn-*.ttf via extra_fonts; locally install the
+% same two files in your user font folder (see the root README).
+\settextfont{Vazirmatn}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{تشخیص احساس چهره روی گوشی اندروید، کاملاً آفلاین}
+\author{mhdned}
+\date{۲۰۲۶}
+
+\begin{document}
+\maketitle
+
+\section{مقدمه}
+
+هدف، یک اپلیکیشن دوربین موبایل است که احساس روی چهره‌ی فرد را تشخیص بدهد و زیر صورت او
+یک آیکون نشان بدهد. برنامه باید نیتیو اندروید باشد و بدون اینترنت و بدون سرور کار کند:
+هیچ فریمی از گوشی خارج نمی‌شود، هیچ کلید \lr{API}ای لازم نیست و مدلی در ابر اجرا نمی‌شود.
+
+خروجی یک اپلیکیشن کوچک جاوا (بسته‌ی \lr{\texttt{ir.mehtiuo.emotioncamera}}) است که
+دوربین جلو را باز می‌کند، چهره‌ها را پیدا می‌کند، هر چهره را به یکی از هفت احساس
+دسته‌بندی می‌کند و یک کادر رنگی به‌همراه برچسبی زیر صورت می‌کشد که شامل آیکون و نام
+فارسی احساس است: خوشحال، غمگین، عصبانی، ترسیده، شگفت‌زده، منزجر و خنثی. \lr{APK} تنها
+مجوز دوربین را درخواست می‌کند و در مانیفست آن هیچ مجوز \lr{\texttt{INTERNET}} وجود
+ندارد.
+
+\section{معماری}
+
+برنامه فقط از فریم‌ورک اندروید و \lr{TensorFlow Lite} استفاده می‌کند، بدون
+\lr{AndroidX} و بدون کتابخانه‌ی پردازش تصویر. فریم‌ها سه تا چهار بار در ثانیه تحلیل
+می‌شوند و نتیجه‌ی هر چهره در طول زمان هموار می‌شود تا برچسب بین فریم‌ها نپرد.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.15\textwidth}p{0.25\textwidth}p{0.46\textwidth}@{}}
+\hline
+مرحله & مؤلفه & جزئیات \\
+\hline
+پیش‌نمایش & \lr{\texttt{Camera}} و \lr{\texttt{SurfaceView}} & عمودی، اندازه‌ی پیش‌نمایش حداکثر ۱۲۸۰$\times$۷۲۰ \\
+ورودی فریم & \lr{\texttt{onPreviewFrame}} & فقط بخش روشنایی \lr{NV21} (صفحه‌ی \lr{Y}) \\
+جهت & حلقه‌ی چرخش & چرخش به حالت عمودی و قرینه‌سازی نمای سلفی \\
+تشخیص چهره & \lr{\texttt{android.media.FaceDetector}} & حداکثر ۵ چهره‌ی روبه‌رو \\
+برش & مرکز و فاصله‌ی چشم‌ها & کادر حدوداً ۲٫۳d $\times$ ۲٫۸d حول چشم‌ها \\
+دسته‌بندی & \lr{\texttt{Interpreter}} در \lr{TFLite} & ورودی خاکستری ۶۴$\times$۶۴ با \lr{$(p/127.5) - 1$} \\
+هموارسازی & میانگین متحرک نمایی & ترکیب ۰٫۵۵ احتمال قبلی و ۰٫۴۵ جدید \\
+روی‌هم‌گذاری & \lr{\texttt{View}} سفارشی & کادر + آیکون و برچسب زیر چهره \\
+\hline
+\end{tabular}
+\end{center}
+
+سه انتخاب برنامه را کوچک و قابل پیش‌بینی نگه می‌دارند. \textbf{فقط روشنایی:} مدل احساس
+با چهره‌های خاکستری آموزش دیده، پس صفحه‌ی \lr{Y} کافی است و چرخاندن مستقیم آن از تبدیل
+\lr{NV21} به \lr{RGB} در هر فریم جلوگیری می‌کند. \textbf{تشخیص‌دهنده‌ی داخلی:}
+\lr{\texttt{FaceDetector}} مدل جداگانه نمی‌خواهد و برای چهره‌های روبه‌رو با نور خوب مناسب
+است. \textbf{مدل سبک \lr{TFLite}:} شبکه‌ی \lr{mini\_XCEPTION} حدود ۵۸ هزار پارامتر دارد و
+فایل خروجی آن ۲۳۹٬۵۲۸ بایت است؛ پس در \lr{assets} برنامه قرار می‌گیرد و یک‌بار در شروع
+بارگذاری می‌شود. آفلاین بودن با مانیفست تضمین می‌شود، نه فقط با ادعا در رابط کاربری:
+تنها مجوزی که در زمان اجرا درخواست می‌شود \lr{\texttt{CAMERA}} است.
+
+\section{مدل و ارزیابی}
+
+پیش از انتخاب، چند مدل عمومی \lr{FER2013} را با پایتون روی ۷۱۷۸ تصویر مجموعه‌ی تست
+\lr{FER2013} سنجیدیم. مدل انتخابی نسخه‌ی تبدیل‌شده‌ی
+\lr{\texttt{fer2013\_mini\_XCEPTION.102-0.66.hdf5}} از
+\lr{\texttt{oarriaga/face\_classification}} (مجوز \lr{MIT}) است: دقت کلی ۶۵٫۴٪ داشت و از
+بقیه‌ی گزینه‌ها با کسری از حجم آن‌ها جلوتر بود. تبدیل به \lr{TFLite} با
+\lr{\texttt{tools/convert\_model.py}} بازتولیدپذیر است و هر بار بایت‌به‌بایت یکسان
+می‌دهد.
+
+\begin{center}
+\small
+\begin{tabular}{@{}clcc@{}}
+\hline
+اندیس & احساس & برچسب فارسی & دقت \\
+\hline
+۰ & \lr{angry} & عصبانی & ۶۲٪ \\
+۱ & \lr{disgust} & منزجر & ۴۸٪ \\
+۲ & \lr{fear} & ترسیده & ۳۹٪ \\
+۳ & \lr{happy} & خوشحال & ۸۶٪ \\
+۴ & \lr{sad} & غمگین & ۵۲٪ \\
+۵ & \lr{surprise} & شگفت‌زده & ۷۷٪ \\
+۶ & \lr{neutral} & خنثی & ۶۵٪ \\
+\hline
+\end{tabular}
+\end{center}
+
+مدل با لایه‌ی \lr{softmax} تمام می‌شود، پس خروجی آن از قبل بردار احتمال است و کد جاوا
+فقط انحراف عددی را مهار می‌کند. تصویر برش‌خورده به ۶۴$\times$۶۴ تغییر اندازه می‌یابد و
+با \lr{\texttt{(gray - 127.5) / 127.5}} نرمال می‌شود تا با پیش‌پردازش آموزش بخواند:
+
+\begin{latin}
+\begin{lstlisting}[language=Java]
+for (int y = 0; y < INPUT_SIZE; y++) {
+    for (int x = 0; x < INPUT_SIZE; x++) {
+        int gray = (pixels[y * INPUT_SIZE + x] >> 8) & 0xFF;
+        input[0][y][x][0] = (gray - 127.5f) / 127.5f;
+    }
+}
+interpreter.run(input, output);
+\end{lstlisting}
+\end{latin}
+
+\section{ساخت و بررسی بدون Android Studio}
+
+\lr{APK} بدون \lr{Gradle} و روی خط فرمان ساخته می‌شود. اسکریپت
+\lr{\texttt{scripts/build\_apk.sh}} منابع را با \lr{\texttt{aapt2}} کامپایل می‌کند، جاوا
+را با \lr{\texttt{javac}} علیه \lr{\texttt{android-34}} می‌سازد، کلاس‌ها را با
+\lr{\texttt{d8}} تبدیل می‌کند، \lr{\texttt{classes.dex}} و کتابخانه‌های بومی
+\lr{TensorFlow Lite} نسخه‌ی ۲٫۱۶٫۱ برای چهار معماری و فایل مدل را بسته‌بندی می‌کند، با
+\lr{\texttt{zipalign}} تراز می‌کند و با \lr{\texttt{apksigner}} امضا می‌کند. \lr{APK}
+دیباگ حدود ۶٫۴ مگابایت است (حداقل اندروید ۷٫۰، \lr{API 24}).
+
+بررسی‌های انجام‌شده روی شبیه‌ساز بدون‌نمایش اندروید ۱۱ (\lr{API 30}):
+
+\begin{itemize}
+\item اجرای اول پنجره‌ی مجوز دوربین را نشان می‌دهد؛ رد کردن آن پنل توضیح فارسی و دکمه‌ای
+برای درخواست دوباره یا باز کردن تنظیمات برنامه نمایش می‌دهد.
+\item با دادن مجوز، دوربین جلو باز می‌شود و پیش‌نمایش زنده و رابط کاربری دیده می‌شود.
+\item یک آزمون موقت (که در برنامه‌ی نهایی نیست) چهار چهره‌ی واقعی \lr{FER2013} را از همان
+مسیر \lr{\texttt{FaceDetector}} و \lr{TFLite} گذراند: هر چهار احساس درست تشخیص داده
+شدند (خوشحال، عصبانی، غمگین، شگفت‌زده) با احتمال ۰٫۹۹ تا ۱٫۰۰، و کادر و آیکون و برچسب
+فارسی زیر هر صورت رسم شد.
+\item تبدیل چرخش و قرینه‌سازی با پیش‌نمایش همان شبیه‌ساز مقایسه شد و \lr{APK} از نظر
+امضای معتبر و تنها مجوز بودن \lr{\texttt{CAMERA}} بررسی شد.
+\end{itemize}
+
+\section{محدودیت‌ها و حریم خصوصی}
+
+دقت مدل روی \lr{FER2013} حدود دو‌سوم است و کلاس‌های ترسیده و منزجر ضعیف‌ترند. نور، جهت
+سر، عینک، ماسک و چهره‌های کوچک کیفیت تشخیص و دسته‌بندی را کم می‌کنند. برچسب
+نمایش‌داده‌شده تخمینی از حالت چهره است، نه اندازه‌گیری احساس درونی فرد. پردازش روی خود
+دستگاه انجام می‌شود و برنامه مجوز شبکه ندارد که مزیت واقعی حریم خصوصی است؛ با این حال
+نباید برای تصمیم‌های حساس، ادعاهای پزشکی یا نظارت به کار رود.
+
+\section{نتیجه‌گیری}
+
+دوربین احساس نیتیو و کاملاً آفلاین با پشته‌ای کوچک ممکن است: پیش‌نمایش دوربین و
+تشخیص‌دهنده‌ی چهره‌ی اندروید، یک دسته‌بندی‌کننده‌ی ۲۳۴ کیلوبایتی \lr{TensorFlow Lite} و
+یک لایه‌ی سفارشی روی تصویر. تلاش مهندسی مهم در مرزهاست: هماهنگ کردن فریم تحلیل با نمای
+قرینه‌ی سلفی، برش چهره مطابق داده‌ی آموزش، هموارسازی پیش‌بینی‌های پرنویز هر فریم و بیرون
+نگه داشتن دسترسی شبکه از مانیفست. پروژه فقط با ابزارهای خط فرمان ساخته می‌شود و
+\lr{APK} آن آماده‌ی نصب است.
+
+\begin{thebibliography}{9}
+
+\bibitem{arriaga}
+Arriaga, O., Valdenegro-Toro, M., Pl\"oger, P. (2017). Real-time Convolutional Neural
+Networks for Emotion and Gender Classification. \emph{arXiv:1710.07557}.
+
+\bibitem{fer2013}
+Goodfellow, I., Erhan, D., Carrier, P. L., et al. (2013). Challenges in Representation
+Learning: A Report on Three Machine Learning Contests (FER2013). \emph{ICML Workshop}.
+
+\bibitem{faceclass}
+\lr{\texttt{oarriaga/face\_classification}}.
+\url{https://github.com/oarriaga/face_classification}
+
+\bibitem{tflite}
+TensorFlow Lite for Android. \url{https://www.tensorflow.org/lite/android}
+
+\bibitem{facedetector}
+Android Developers. \emph{FaceDetector} reference.
+\url{https://developer.android.com/reference/android/media/FaceDetector}
+
+\end{thebibliography}
+
+\end{document}

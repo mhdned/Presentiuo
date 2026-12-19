@@ -16,11 +16,13 @@
 | 001 | dataset structure | [presentation.md](001-dataset-structure/en/presentation.md) · [presentation.tex](001-dataset-structure/en/presentation.tex) · [presentation.pdf](001-dataset-structure/en/presentation.pdf) | [presentation.md](001-dataset-structure/fa/presentation.md) · [presentation.tex](001-dataset-structure/fa/presentation.tex) · [presentation.pdf](001-dataset-structure/fa/presentation.pdf) | [prepare.py](001-dataset-structure/src/prepare.py) |
 | 002 | text processing | [presentation.md](002-text-processing/en/presentation.md) · [presentation.tex](002-text-processing/en/presentation.tex) · [presentation.pdf](002-text-processing/en/presentation.pdf) | [presentation.md](002-text-processing/fa/presentation.md) · [presentation.tex](002-text-processing/fa/presentation.tex) · [presentation.pdf](002-text-processing/fa/presentation.pdf) | [normalize.py](002-text-processing/src/normalize.py) |
 | 003 | data loading | [presentation.md](003-data-loading/en/presentation.md) · [presentation.tex](003-data-loading/en/presentation.tex) · [presentation.pdf](003-data-loading/en/presentation.pdf) | [presentation.md](003-data-loading/fa/presentation.md) · [presentation.tex](003-data-loading/fa/presentation.tex) · [presentation.pdf](003-data-loading/fa/presentation.pdf) | [loader.py](003-data-loading/src/loader.py) |
+| 004 | face age detection | [presentation.md](004-face-age-detection/en/presentation.md) · [presentation.tex](004-face-age-detection/en/presentation.tex) · [presentation.pdf](004-face-age-detection/en/presentation.pdf) | [presentation.md](004-face-age-detection/fa/presentation.md) · [presentation.tex](004-face-age-detection/fa/presentation.tex) · [presentation.pdf](004-face-age-detection/fa/presentation.pdf) | [app.py](004-face-age-detection/src/app.py) · [face_age.py](004-face-age-detection/src/face_age.py) |
+| 005 | emotion camera | [presentation.md](005-emotion-camera/en/presentation.md) · [presentation.tex](005-emotion-camera/en/presentation.tex) · [presentation.pdf](005-emotion-camera/en/presentation.pdf) | [presentation.md](005-emotion-camera/fa/presentation.md) · [presentation.tex](005-emotion-camera/fa/presentation.tex) · [presentation.pdf](005-emotion-camera/fa/presentation.pdf) | [Detection.java](005-emotion-camera/app/src/ir/mehtiuo/emotioncamera/Detection.java) · [EmotionClassifier.java](005-emotion-camera/app/src/ir/mehtiuo/emotioncamera/EmotionClassifier.java) · [MainActivity.java](005-emotion-camera/app/src/ir/mehtiuo/emotioncamera/MainActivity.java) · [OverlayView.java](005-emotion-camera/app/src/ir/mehtiuo/emotioncamera/OverlayView.java) |
 <!-- topics:end -->
 
-وضعیت: موضوع ۰۰۱ کامل است؛ ۰۰۲ و ۰۰۳ برنامه‌ریزی شده‌اند (به `README.md` هر پوشه
-نگاه کنید). این جدول با `scripts/build_readme.py` و در CI با هر push دوباره ساخته
-می‌شود.
+وضعیت: هر پنج موضوع کامل‌اند — ۰۰۱ تا ۰۰۳ یادداشت‌های آماده‌سازی داده و ۰۰۴ و ۰۰۵ دو
+تمرین درسی (وب‌اپ محلی تشخیص چهره و بازه‌ی سنی، و اپلیکیشن آفلاین تشخیص احساس اندروید)
+هستند. این جدول با `scripts/build_readme.py` و در CI با هر push دوباره ساخته می‌شود.
 
 ## ساختار مخزن
 
@@ -36,12 +38,15 @@ Presentiuo/
 │   ├── src/                نمونه‌ی اجرایی
 │   └── data/raw/           داده‌ی ورودی، هرگز تغییر نمی‌کند
 ├── 002-text-processing/
-└── 003-data-loading/
+├── 003-data-loading/
+├── 004-face-age-detection/  وب‌اپ محلی Flask برای تشخیص چهره و بازه‌ی سنی
+└── 005-emotion-camera/      اپلیکیشن آفلاین تشخیص احساس اندروید (سورس + APK)
 ```
 
-همه‌ی موضوع‌ها یک شکل دارند: `src/` نمونه را نگه می‌دارد، `en/` و `fa/` سند را به هر دو
-زبان، و `data/` ورودی را. فایل‌های تولیدشده و یادداشت‌های خصوصی با `.gitignore` کنار
-گذاشته می‌شوند.
+موضوع‌ها یک شکل مشترک دارند: `en/` و `fa/` سند را به هر دو زبان نگه می‌دارند، `src/`
+نمونه‌ی پایتون را (و موضوع‌های داده `data/` ورودی را)، و موضوع‌های اپلیکیشنی پروژه را
+کنار آن‌ها دارند (۰۰۴ فایل `src/app.py` و ۰۰۵ پوشه‌ی `app/` و `scripts/build_apk.sh`).
+فایل‌های تولیدشده، وزن‌های مدل و یادداشت‌های خصوصی با `.gitignore` کنار گذاشته می‌شوند.
 
 ## اجرای نمونه
 

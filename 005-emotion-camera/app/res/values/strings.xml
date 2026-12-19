@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">تشخیص احساس</string>
+    <string name="hint_face">صورت خود را داخل دوربین قرار دهید</string>
+    <string name="offline_badge">کاملاً آفلاین • بدون اینترنت و سرور</string>
+    <string name="switch_camera">تغییر دوربین</string>
+    <string name="permission_title">برای تشخیص احساس به دوربین نیاز است</string>
+    <string name="permission_desc">تصویر دوربین فقط روی همین گوشی پردازش می‌شود و هیچ چیزی به اینترنت ارسال نمی‌شود.</string>
+    <string name="permission_denied">دسترسی دوربین داده نشد. برای فعال کردن آن، از دکمه‌ی زیر استفاده کنید یا در تنظیمات برنامه مجوز دوربین را روشن کنید.</string>
+    <string name="permission_open_settings">باز کردن تنظیمات برنامه</string>
+    <string name="grant_permission">اعطای دسترسی دوربین</string>
+    <string name="no_camera">دوربینی روی این دستگاه پیدا نشد.</string>
+    <string name="camera_error">خطا در باز کردن دوربین</string>
+</resources>

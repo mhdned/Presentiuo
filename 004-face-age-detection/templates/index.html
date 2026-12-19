@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تشخیص افراد و بازه‌ی سنی</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>تشخیص افراد و بازه‌ی سنی</h1>
+      <p class="subtitle">عکس را آپلود کنید تا چهره‌ی افراد و محدوده‌ی سنی تخمینی هرکدام مشخص شود.</p>
+    </header>
+
+    {% if error %}
+      <div class="alert" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="upload-card">
+      <label for="images" class="drop-zone" id="drop-zone">
+        <input type="file" id="images" name="images" accept="image/*" multiple hidden>
+        <span class="drop-icon">🖼️</span>
+        <strong>عکس‌ها را اینجا رها کنید یا کلیک کنید</strong>
+        <span class="hint">پشتیبانی از چند فایل — فرمت‌های jpg، png، bmp، webp — حداکثر ۲۰ مگابایت</span>
+        <span class="selected-files" id="selected-files"></span>
+      </label>
+      <button type="submit" class="submit-btn">تحلیل عکس‌ها</button>
+    </form>
+
+    {% if results %}
+      <section class="results">
+        <h2>نتیجه‌ی تحلیل</h2>
+        {% for item in results %}
+          <article class="result-card">
+            {% if item.error %}
+              <h3>{{ item.name }}</h3>
+              <p class="item-error">{{ item.error }}</p>
+            {% else %}
+              <div class="result-head">
+                <h3>{{ item.name }}</h3>
+                <span class="badge">
+                  {% if item.face_count > 0 %}
+                    {{ item.face_count }} نفر شناسایی شد
+                  {% else %}
+                    چهره‌ای پیدا نشد
+                  {% endif %}
+                </span>
+              </div>
+
+              <img src="{{ item.url }}" alt="خروجی تحلیل {{ item.name }}" class="result-image">
+
+              {% if item.face_count > 0 %}
+                <ul class="face-list">
+                  {% for face in item.faces %}
+                    <li>
+                      <span>فرد {{ loop.index }}</span>
+                      <strong>بازه‌ی سنی {{ face.age_range }}</strong>
+                      <span class="confidence">اطمینان {{ face.confidence }}٪</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <p class="no-face">
+                  در این عکس چهره‌ای با اطمینان کافی تشخیص داده نشد. عکس واضح‌تر با نور مناسب‌تر
+                  امتحان کنید.
+                </p>
+              {% endif %}
+            {% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+    <footer>
+      <p>پردازش کاملاً روی همین سیستم انجام می‌شود؛ هیچ عکسی به اینترنت ارسال نمی‌شود.</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const input = document.getElementById("images");
+      const zone = document.getElementById("drop-zone");
+      const list = document.getElementById("selected-files");
+
+      function showNames() {
+        const names = Array.from(input.files || []).map((file) => file.name);
+        list.textContent = names.length ? "انتخاب‌شده: " + names.join("، ") : "";
+      }
+
+      input.addEventListener("change", showNames);
+
+      ["dragenter", "dragover"].forEach((eventName) => {
+        zone.addEventListener(eventName, (event) => {
+          event.preventDefault();
+          zone.classList.add("dragging");
+        });
+      });
+
+      ["dragleave", "drop"].forEach((eventName) => {
+        zone.addEventListener(eventName, (event) => {
+          event.preventDefault();
+          zone.classList.remove("dragging");
+        });
+      });
+
+      zone.addEventListener("drop", (event) => {
+        const dropped = event.dataTransfer && event.dataTransfer.files;
+        if (!dropped || !dropped.length) return;
+        const transfer = new DataTransfer();
+        Array.from(dropped).forEach((file) => transfer.items.add(file));
+        input.files = transfer.files;
+        showNames();
+      });
+    })();
+  </script>
+</body>
+</html>

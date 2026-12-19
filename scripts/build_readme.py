@@ -104,6 +104,17 @@ def pdf_url(pages_base: str, path: Path, root: Path) -> str:
     return f"{pages_base.rstrip('/')}/{quote_path(rel)}"
 
 
+def code_files(topic: Path) -> list[Path]:
+    """Runnable sources for the Code column: Python in src/, else Java in app/src/."""
+    source = topic / "src"
+    files = sorted(source.glob("*.py")) if source.is_dir() else []
+    if not files:
+        android_src = topic / "app" / "src"
+        if android_src.is_dir():
+            files = sorted(android_src.rglob("*.java"))
+    return [f for f in files if f.is_file()]
+
+
 def row_for(topic: Path, root: Path, lang: str, pages_base: str | None) -> str:
     num, slug = TOPIC_RE.match(topic.name).groups()
     strings = LABELS[lang]
@@ -121,10 +132,7 @@ def row_for(topic: Path, root: Path, lang: str, pages_base: str | None) -> str:
             parts.append(strings["missing"].format(lang=doc_lang))
         cells.append(" · ".join(parts))
 
-    source = topic / "src"
-    code = " · ".join(
-        link(f, root) for f in sorted(source.glob("*.py")) if f.is_file()
-    ) if source.is_dir() else ""
+    code = " · ".join(link(f, root) for f in code_files(topic))
     # always an explicit label: a blank Code cell shifts the row when rendered
     cells.append(code or strings["no_code"])
 

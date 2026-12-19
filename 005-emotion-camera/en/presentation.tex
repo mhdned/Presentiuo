@@ -1,0 +1,180 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{On-Device Facial Emotion Recognition on Android, Fully Offline}
+\author{mhdned}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+The task is a phone camera app that recognises the feeling on a person's face and shows
+an icon under that face. It must be a native Android app that works without internet
+access and without a server: no frames leave the phone, no API key, no cloud model.
+
+The result is a small Java application (package \texttt{ir.mehtiuo.emotioncamera}) that
+opens the front camera, finds faces, classifies each face into one of seven emotions,
+and draws a coloured box plus a pill under the face containing an icon and the Persian
+name of the emotion (happy, sad, angry, fear, surprise, disgust, neutral). The APK
+requests only the camera permission; the manifest contains no \texttt{INTERNET}
+permission at all.
+
+\section{Architecture}
+
+The app uses only the Android framework and TensorFlow Lite, without AndroidX or an
+image-processing library. Frames are analysed three to four times per second, and the
+result for each tracked face is smoothed over time so labels do not flicker.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.15\textwidth}p{0.27\textwidth}p{0.44\textwidth}@{}}
+\hline
+Stage & Component & Detail \\
+\hline
+Preview & \texttt{Camera} + \texttt{SurfaceView} & portrait, preview size $\leq$ 1280$\times$720 \\
+Frame input & \texttt{onPreviewFrame} & NV21 luminance (Y) plane only \\
+Orient & rotation loop & rotate to portrait and mirror the selfie view \\
+Face detect & \texttt{android.media.FaceDetector} & up to 5 frontal faces \\
+Crop & eye midpoint and distance & box $\approx$ 2.3d $\times$ 2.8d around the eyes \\
+Classify & TFLite \texttt{Interpreter} & 64$\times$64 gray, $(p/127.5) - 1$ \\
+Smooth & exponential moving average & blend 0.55 old / 0.45 new probabilities \\
+Overlay & custom \texttt{View} & box + icon and label below the face \\
+\hline
+\end{tabular}
+\end{center}
+
+Three choices keep the app small and predictable. \textbf{Luminance only:} the emotion
+model was trained on grayscale faces, so the Y plane is enough and rotating it directly
+avoids converting NV21 to RGB on every frame. \textbf{Built-in face detector:}
+\texttt{FaceDetector} needs no extra model and works well for well-lit frontal faces.
+\textbf{A small TFLite model:} mini\_XCEPTION has about 58,000 parameters and the
+exported model is 239,528 bytes, bundled in the APK assets and loaded once at startup.
+Offline operation is enforced by the manifest rather than merely promised in the UI:
+the only runtime permission requested is \texttt{CAMERA}.
+
+\section{Model and evaluation}
+
+We evaluated several publicly available FER2013 models on the 7,178-image FER2013 test
+set with Python before choosing one. The selected model is the converted
+\texttt{fer2013\_mini\_XCEPTION.102-0.66.hdf5} from \texttt{oarriaga/face\_classification}
+(MIT): it reached 65.4\% overall accuracy, ahead of the other candidates we tested, at a
+fraction of their size. Conversion to TFLite is reproducible
+(\texttt{tools/convert\_model.py}) and produces identical bytes on each run.
+
+\begin{center}
+\small
+\begin{tabular}{@{}ccc@{}}
+\hline
+Index & Emotion & Accuracy \\
+\hline
+0 & angry & 62\% \\
+1 & disgust & 48\% \\
+2 & fear & 39\% \\
+3 & happy & 86\% \\
+4 & sad & 52\% \\
+5 & surprise & 77\% \\
+6 & neutral & 65\% \\
+\hline
+\end{tabular}
+\end{center}
+
+The model ends in a softmax layer, so its output is already a probability vector; the
+Java code only guards against numerical drift. Crops are rescaled to 64$\times$64 and
+normalised with (gray $-$ 127.5) / 127.5 to match training:
+
+\begin{lstlisting}[language=Java]
+for (int y = 0; y < INPUT_SIZE; y++) {
+    for (int x = 0; x < INPUT_SIZE; x++) {
+        int gray = (pixels[y * INPUT_SIZE + x] >> 8) & 0xFF;
+        input[0][y][x][0] = (gray - 127.5f) / 127.5f;
+    }
+}
+interpreter.run(input, output);
+\end{lstlisting}
+
+\section{Building and verifying without Android Studio}
+
+The APK is built on the command line without Gradle. \texttt{scripts/build\_apk.sh}
+compiles resources with \texttt{aapt2}, Java with \texttt{javac} against
+\texttt{android-34}, converts classes with \texttt{d8}, packages \texttt{classes.dex},
+the TensorFlow Lite 2.16.1 native libraries for four ABIs and the model asset, aligns
+with \texttt{zipalign}, and signs with \texttt{apksigner}. The debug APK is about
+6.4 MB (minimum Android 7.0, API 24).
+
+Verification performed on a headless Android 11 (API 30) emulator:
+
+\begin{itemize}
+\item First launch shows the system camera permission dialog; denying it displays a
+Persian explanation panel and a button that re-requests or opens app settings.
+\item Granting permission opens the front camera and shows the live preview and UI.
+\item A temporary self-test (not included in the final app) ran four real FER2013 faces
+through the same \texttt{FaceDetector} and TFLite path: all four were classified
+correctly (happy, angry, sad, surprise) with probabilities 0.99--1.00, and boxes, icons
+and Persian labels were drawn below each face.
+\item The orientation/mirroring transform was checked against the emulator preview, and
+the APK was checked for a valid signature and for having \texttt{CAMERA} as its only
+permission.
+\end{itemize}
+
+\section{Limitations and privacy}
+
+The model is about two-thirds accurate on FER2013, with weaker classes (fear, disgust).
+Lighting, head pose, glasses, masks and small faces reduce detection and classification
+quality. The displayed label is an estimate of an expression, not a measurement of the
+person's inner emotional state. The app processes images on-device and has no network
+permission, which is a genuine privacy advantage; nevertheless it should not be used for
+sensitive decisions, medical claims or surveillance.
+
+\section{Conclusion}
+
+A native, fully offline emotion camera is achievable with a small stack: Android's
+camera preview and face detector, a 234 KB TensorFlow Lite classifier, and a custom
+overlay. The engineering effort that matters is in the boundaries: aligning the analysis
+frame with the mirrored preview, cropping faces consistently with the training data,
+smoothing noisy frame-level predictions, and keeping network access out of the manifest.
+The project builds with command-line tools alone and its APK is ready to install.
+
+\begin{thebibliography}{9}
+
+\bibitem{arriaga}
+Arriaga, O., Valdenegro-Toro, M., Pl\"oger, P. (2017). Real-time Convolutional Neural
+Networks for Emotion and Gender Classification. \emph{arXiv:1710.07557}.
+
+\bibitem{fer2013}
+Goodfellow, I., Erhan, D., Carrier, P. L., et al. (2013). Challenges in Representation
+Learning: A Report on Three Machine Learning Contests (FER2013). \emph{ICML Workshop}.
+
+\bibitem{faceclass}
+oarriaga/face\_classification. \url{https://github.com/oarriaga/face_classification}
+
+\bibitem{tflite}
+TensorFlow Lite for Android. \url{https://www.tensorflow.org/lite/android}
+
+\bibitem{facedetector}
+Android Developers. \emph{FaceDetector} reference.
+\url{https://developer.android.com/reference/android/media/FaceDetector}
+
+\end{thebibliography}
+
+\end{document}

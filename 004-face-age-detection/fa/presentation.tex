@@ -1,0 +1,164 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+\usepackage{xepersian}
+% Font: installed as a system font, never shipped with TeX Live.
+% CI passes assets/fonts/Vazirmatn-*.ttf via extra_fonts; locally install the
+% same two files in your user font folder (see the root README).
+\settextfont{Vazirmatn}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  framesep=4pt,
+  rulecolor=\color{black!30},
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\title{تشخیص چهره و تخمین بازه‌ی سنی در یک وب‌اپ محلی}
+\author{mhdned}
+\date{۲۰۲۶}
+
+\begin{document}
+\maketitle
+
+\section{مقدمه}
+
+برنامه باید از یک عکس آپلودشده همه‌ی افراد را پیدا کند و برای هر چهره یک بازه‌ی سنی
+نشان دهد. این تمرین آن برنامه را به‌صورت یک وب‌اپ کوچک Flask می‌سازد که روی همان سیستم
+اجرا می‌شود، یک یا چند عکس را از مرورگر می‌گیرد و برای هر عکس کادر دور چهره‌ها به‌همراه
+بازه‌ی سنی و درصد اطمینان را نمایش می‌دهد.
+
+همه‌ی پردازش محلی است. بعد از یک‌بار دانلود چهار فایل مدل، برنامه به اینترنت یا سرور
+بیرونی نیازی ندارد. رابط فارسی و راست‌به‌چپ است و همه‌ی خطاها (نبودن مدل‌ها، فرمت
+پشتیبانی‌نشده، فایل خالی، پیدا نشدن چهره) در خود صفحه نمایش داده می‌شوند.
+
+\section{خط لوله}
+
+برنامه دو مدل Caffe را با ماژول DNN کتابخانه‌ی OpenCV به هم زنجیر می‌کند و یک لایه‌ی
+سبک Flask برای آپلود و نمایش دارد.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.16\textwidth}p{0.2\textwidth}p{0.5\textwidth}@{}}
+\hline
+مرحله & ابزار & جزئیات \\
+\hline
+آپلود & مسیر \lr{\texttt{/}} در Flask & چند فایل، حداکثر ۲۰ مگابایت در هر درخواست \\
+رمزگشایی & \lr{\texttt{cv2.imdecode}} & \lr{jpg}، \lr{jpeg}، \lr{png}، \lr{bmp}، \lr{webp} \\
+تشخیص چهره & \lr{ResNet-10 SSD} & ورودی ۳۰۰$\times$۳۰۰، آستانه‌ی اطمینان ۰٫۵ \\
+برش چهره & برش \lr{numpy} & ۱۵٪ حاشیه از هر طرف \\
+تخمین سن & \lr{CNN} هشت‌کلاسه & ورودی ۲۲۷$\times$۲۲۷ با کم کردن میانگین \\
+خروجی & \lr{\texttt{cv2.rectangle}} & کادر، بازه‌ی سنی، درصد اطمینان \\
+صفحه & \lr{Jinja2} و \lr{CSS} & نمایش نتایج به‌صورت فارسی و \lr{RTL} \\
+\hline
+\end{tabular}
+\end{center}
+
+تشخیص‌دهنده‌ی چهره یک مدل تک‌مرحله‌ای
+(\lr{\texttt{res10\_300x300\_ssd\_iter\_140000}}) است که کادرها و اطمینان را در یک
+عبور برمی‌گرداند. هر کادر باقی‌مانده ۱۵٪ بزرگ‌تر می‌شود تا شبکه‌ی سن کل چهره را ببیند.
+شبکه‌ی سن هشت احتمال روی بازه‌های ثابت برمی‌گرداند:
+\lr{\texttt{(0-2)}}، \lr{\texttt{(4-6)}}، \lr{\texttt{(8-12)}}،
+\lr{\texttt{(15-20)}}، \lr{\texttt{(25-32)}}، \lr{\texttt{(38-43)}}،
+\lr{\texttt{(48-53)}}، \lr{\texttt{(60-100)}}.
+بازه‌ی پیش‌بینی‌شده همان کلاس با بیشترین احتمال است، نه یک عدد پیوسته؛ پس نتیجه یک
+«بازه» است و درصد اطمینان به همان بازه تعلق دارد.
+
+\section{نکات پیاده‌سازی}
+
+\subsection{دو مدل Caffe در یک ماژول}
+
+همه‌ی استنتاج در \lr{\texttt{src/face\_age.py}} است. مدل‌ها یک‌بار بارگذاری و کش می‌شوند:
+
+\begin{latin}
+\begin{lstlisting}[language=Python]
+@lru_cache(maxsize=1)
+def _load_nets():
+    face_net = cv2.dnn.readNetFromCaffe(str(FACE_PROTOTXT), str(FACE_MODEL))
+    age_net = cv2.dnn.readNetFromCaffe(str(AGE_PROTOTXT), str(AGE_MODEL))
+    return face_net, age_net
+\end{lstlisting}
+\end{latin}
+
+تابع \lr{\texttt{analyze\_image}} یک \lr{blob} با اندازه‌ی ۳۰۰$\times$۳۰۰ برای
+تشخیص‌دهنده می‌سازد، کادرهای بالای آستانه را نگه می‌دارد و هر چهره‌ی برش‌خورده را پس از
+کم کردن میانگین مورد انتظار مدل سن به شبکه‌ی سن می‌دهد. نتایج از چپ به راست مرتب
+می‌شوند تا شماره‌ی لیست صفحه با عکس بخواند. تابع \lr{\texttt{annotate\_image}} یک کپی با
+کادر و برچسب برمی‌گرداند و تصویر اصلی را تغییر نمی‌دهد.
+
+\subsection{مدل‌ها دانلود می‌شوند، در مخزن ذخیره نمی‌شوند}
+
+چهار فایل مدل در مجموع حدود ۵۵ مگابایت‌اند و برای مخزن کد سنگین‌اند. اسکریپت
+\lr{\texttt{scripts/download\_models.py}} آن‌ها را در \lr{\texttt{models/}} دانلود
+می‌کند، حداقل حجم فایل را بررسی می‌کند، آدرس‌های جایگزین را امتحان می‌کند و در صورت
+شکست راهنمای دانلود دستی می‌دهد. در Git فقط \lr{\texttt{models/.gitkeep}} نگه داشته
+می‌شود.
+
+\subsection{لایه‌ی وب و قید آفلاین}
+
+\lr{\texttt{src/app.py}} پسوند فایل‌ها را بررسی می‌کند، فایل خالی یا خراب را رد می‌کند و
+خروجی هر تحلیل را در \lr{\texttt{static/results/}} ذخیره می‌کند. پوشه‌ی قالب‌ها و
+فایل‌های ایستا به‌صورت صریح روی ریشه‌ی موضوع تنظیم شده تا کد پایتون مثل بقیه‌ی
+موضوع‌ها زیر \lr{\texttt{src/}} باشد. تنها نیازمندی‌های اجرا \lr{\texttt{flask}}،
+\lr{\texttt{numpy}} و \lr{\texttt{opencv-python>=4.10,<5}} هستند؛ محدودیت نسخه‌ی بالا
+مهم است چون OpenCV 5 خواننده‌های مدل Caffe را که هر دو شبکه استفاده می‌کنند حذف کرده
+است.
+
+\section{آزمون}
+
+برنامه روی \lr{\texttt{http://127.0.0.1:5000}} اجرا و از مسیر مرورگر بررسی شد. یک عکس
+تک‌چهره با بازه‌ی \lr{\texttt{(25-32)}} و اطمینان ۷۰٪ تشخیص داده شد؛ کادر، برچسب و لیست
+افراد در چیدمان راست‌به‌چپ درست نمایش داده شدند. یک عکس دو‌نفره دو کادر و دو ردیف در
+لیست تولید کرد. فایل خالی، پسوند اشتباه، تصویر خراب و عکس بدون چهره پیام فارسی روشن
+نمایش دادند، نه خطای سرور. وقتی مدل‌ها از قبل دانلود شده باشند، مسیر پردازش هیچ
+وابستگی به شبکه ندارد.
+
+\section{محدودیت‌ها و استفاده‌ی مسئولانه}
+
+تخمین سن یک تقریب است. دقت آن با نور کم، چرخش سر، چهره‌های کوچک، عینک یا ماسک و در
+کودکان کمتر می‌شود. مجموعه‌داده‌های عمومی پشت مدل‌ها ممکن است در گروه‌های جمعیتی مختلف
+خطای سیستماتیک ایجاد کنند. خروجی باید به‌عنوان «بازه‌ی تخمینی» ارائه شود و نباید برای
+احراز هویت، نظارت یا تصمیم‌گیری درباره‌ی افراد به کار رود. این یک تمرین درسی برای
+نشان دادن یک خط لوله‌ی استنتاج آفلاین است، نه یک سامانه‌ی حساس یا تولیدی.
+
+\section{نتیجه‌گیری}
+
+پروژه خط لوله را در دو ماژول پایتون قابل خواندن نگه می‌دارد: مدل‌ها را یک‌بار دانلود و
+نسخه‌بندی کن، با یک شبکه‌ی SSD کوچک چهره‌ها را پیدا کن، هر چهره را با حاشیه برش بده و به
+یکی از هشت بازه‌ی سنی دسته‌بندی کن، سپس تصویر حاشیه‌دار را در یک صفحه‌ی محلی Flask نشان
+بده. تصمیم‌های مهم مهندسی در کد دیده می‌شوند: پیکربندی ثابت مدل، اعتبارسنجی صریح فایل،
+سرویس‌دهی فقط محلی و محدودیت نسخه‌ی OpenCV برای محافظت از خواننده‌های مدل.
+
+\begin{thebibliography}{9}
+
+\bibitem{opencvdnn}
+OpenCV. \emph{Deep Neural Networks (DNN) module documentation}.
+\url{https://docs.opencv.org/4.x/d6/d0f/group__dnn.html}
+
+\bibitem{ssd}
+Liu, W., Anguelov, D., Erhan, D., et al. (2016). SSD: Single Shot MultiBox Detector.
+\emph{European Conference on Computer Vision (ECCV)}.
+
+\bibitem{levi}
+Levi, G., Hassner, T. (2015). Age and Gender Classification Using Convolutional Neural
+Networks. \emph{CVPR Workshops}.
+
+\bibitem{agerepo}
+Sample age model files.
+\url{https://github.com/smahesh29/Gender-and-Age-Detection}
+
+\end{thebibliography}
+
+\end{document}
